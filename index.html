@@ -50,7 +50,9 @@ body{background:var(--bg);color:var(--text);font-family:var(--mono);font-size:15
 .btn.danger:hover{background:#2a0d0d;}
 .btn.sm{padding:3px 8px;font-size:12px;}
 /* Tabs */
-.tab-bar{display:flex;gap:2px;margin-bottom:16px;border-bottom:1px solid var(--border);}
+.tab-bar{display:flex;gap:2px;margin-bottom:16px;border-bottom:1px solid var(--border);position:sticky;top:var(--hdr-h,0px);z-index:90;background:var(--bg);}
+/* frozen tabs (build 2026-12-05-STICKYTABS): jump targets land below header + tabs */
+.period{scroll-margin-top:calc(var(--hdr-h,0px) + 56px);}
 .tab-btn{font-family:var(--mono);font-size:13px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;padding:8px 14px;background:none;border:none;border-bottom:2px solid transparent;color:var(--text-dim);cursor:pointer;transition:all .15s;}
 .tab-btn.active{color:var(--green);border-bottom-color:var(--green);}
 .tab-btn:hover:not(.active){color:var(--text-mid);}
@@ -268,6 +270,12 @@ body.theme-mint { --bg:#eef7f0; --surface:#ffffff; --surface2:#dfeee3; --border:
 <div id="wizard-root"></div>
 
 <script>
+// Frozen tab row: keep --hdr-h equal to the sticky header's live height so the tabs sit right under it.
+(function(){
+  function setH(){ var h=document.querySelector('.hdr'); if(h) document.documentElement.style.setProperty('--hdr-h',h.offsetHeight+'px'); }
+  window.addEventListener('resize',setH); window.addEventListener('load',setH);
+  document.addEventListener('DOMContentLoaded',function(){ setH(); var h=document.querySelector('.hdr'); if(h&&window.ResizeObserver) new ResizeObserver(setH).observe(h); });
+})();
 const STORAGE_KEY = 'ledger_v2';
 const DC_KEY = 'ledger_dc_v1';
 
@@ -4672,7 +4680,7 @@ dcPersist=function(){_origDcPersist();syncQueuePush();};
 window.addEventListener('beforeunload',function(){if(SYNC.debounce){clearTimeout(SYNC.debounce);syncPushNow();}});
 
 // ═══ SELF-UPDATE CHECK ═══
-var HEATH_BUILD="2026-12-05-AUDIT";
+var HEATH_BUILD="2026-12-05-STICKYTABS";
 function checkForUpdate(manual){
   try{
     fetch(location.pathname+'?u='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(txt){
