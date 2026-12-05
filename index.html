@@ -1552,7 +1552,7 @@ function auCollect(){
   return {list:list, periodsInScope:periodsInScope, ai:ai};
 }
 function auPattern(g,periodsInScope){
-  var I=g.insts, out={label:'',warn:[],note:[]};
+  var I=g.insts, out={label:'',warn:[],note:[],dupP:{},dupM:{},missM:[],missP:[],day:null};
   var recs={}; I.forEach(function(x){recs[x.b.recurrence||'recurring']=1;});
   var recKeys=Object.keys(recs);
   var days={}; I.forEach(function(x){ if(x.b.day) days[x.b.day]=1; });
@@ -1561,6 +1561,7 @@ function auPattern(g,periodsInScope){
   // same-period duplicates (classic double count)
   var perP={}; I.forEach(function(x){ perP[x.p.id]=(perP[x.p.id]||[]).concat([x]); });
   var dupP=Object.keys(perP).filter(function(id){return perP[id].length>1 && !(perP[id][0].b.recurrence==='weekly');});
+  dupP.forEach(function(id){out.dupP[id]=1;});
   if(dupP.length){
     out.warn.push('Appears 2+ times in the same period ('+dupP.length+' period'+(dupP.length>1?'s':'')+'): '+
       dupP.slice(0,4).map(function(id){var p=perP[id][0].p;return fmtDs(p.startDate)+'–'+fmtDs(p.endDate);}).join(', ')+(dupP.length>4?'…':''));
@@ -1580,7 +1581,7 @@ function auPattern(g,periodsInScope){
     var span=periodsInScope.filter(function(i){return i>=first&&i<=last;});
     var have={}; I.forEach(function(x){have[x.i]=1;});
     var miss=span.filter(function(i){return !have[i];});
-    out.label='🔁 Every pay period (variable day)';
+    out.label='🔁 Every pay period (variable day)'; out.missP=miss;
     if(miss.length) out.warn.push('Missing from '+miss.length+' period'+(miss.length>1?'s':'')+' in its range: '+miss.slice(0,4).map(function(i){var p=S.periods[i];return fmtDs(p.startDate)+'–'+fmtDs(p.endDate);}).join(', ')+(miss.length>4?'…':''));
   } else {
     var perM={}; I.forEach(function(x){ var k=auMonKey(x.date||new Date(x.p.startDate+'T00:00:00')); perM[k]=(perM[k]||0)+1; });
@@ -1598,6 +1599,13 @@ function auPattern(g,periodsInScope){
     var a=mk[0].split('-').map(Number), z=mk[mk.length-1].split('-').map(Number), miss2=[];
     var y=a[0], m=a[1];
     while(y<z[0]||(y===z[0]&&m<=z[1])){ var k2=y+'-'+String(m).padStart(2,'0'); if(!perM[k2]) miss2.push(k2); m++; if(m>12){m=1;y++;} }
+    multi.forEach(function(k){out.dupM[k]=1;}); out.missM=miss2; out.day=dayKeys.length===1?dayKeys[0]:(dayKeys[0]||1);
+    // a doubled month right next to a skipped month = probably one payment sitting in the wrong period
+    multi.forEach(function(k){
+      var pr=k.split('-').map(Number), prev=pr[1]===1?(pr[0]-1)+'-12':pr[0]+'-'+String(pr[1]-1).padStart(2,'0'), next=pr[1]===12?(pr[0]+1)+'-01':pr[0]+'-'+String(pr[1]+1).padStart(2,'0');
+      var adj=miss2.indexOf(prev)>-1?prev:miss2.indexOf(next)>-1?next:null;
+      if(adj) out.warn.push('Likely one of the '+auMonLbl(k,true)+' payments is really '+auMonLbl(adj,true)+'’s — it may be sitting in the wrong period');
+    });
     if(miss2.length) out.warn.push('Skips '+miss2.length+' month'+(miss2.length>1?'s':'')+': '+miss2.slice(0,6).map(function(k){return auMonLbl(k,true);}).join(', ')+(miss2.length>6?'…':'')+' — possible undercount');
   }
   if(recKeys.length>1) out.note.push('Mixed types: '+recKeys.join(', '));
@@ -1608,6 +1616,34 @@ function auRange(g){
   var f=ds[0], l=ds[ds.length-1];
   var o={month:'short',day:'numeric',year:'2-digit'};
   return g.insts.length===1?'':(f.toLocaleDateString('en-US',o)+' → '+l.toLocaleDateString('en-US',o));
+}
+// Instance list for an opened bill: problem rows highlighted, skipped months/periods shown as placeholder rows.
+function auInstRows(g,pat){
+  var rows=g.insts.map(function(x){ var d=x.date||new Date(x.p.startDate+'T00:00:00'); return {t:d.getTime(),x:x,mk:auMonKey(d)}; });
+  pat.missM.forEach(function(k){ var pr=k.split('-').map(Number); var d=new Date(pr[0],pr[1]-1,Math.min(pat.day||1,new Date(pr[0],pr[1],0).getDate())); rows.push({t:d.getTime(),miss:true,date:d,mk:k}); });
+  pat.missP.forEach(function(i){ var p=S.periods[i]; rows.push({t:new Date(p.startDate+'T00:00:00').getTime(),miss:true,p:p}); });
+  rows.sort(function(a,c){return a.t-c.t;});
+  return rows.map(function(r){
+    if(r.miss){
+      var ds=r.date?fmtDate(r.date):null;
+      var tp=r.p||S.periods.find(function(p){return ds&&ds>=p.startDate&&ds<=p.endDate;});
+      return '<div'+(tp?' data-pid="'+tp.id+'" onclick="jumpToPeriod(event,this.dataset.pid)"':'')+' style="'+(tp?'cursor:pointer;':'')+'display:flex;justify-content:space-between;gap:8px;font-size:12.5px;padding:5px 8px;margin:2px -8px;border-left:3px dashed var(--red);background:var(--red-dim);border-radius:4px;color:var(--text);">'+
+        '<span><span style="display:inline-block;width:14px;">✕</span><b>'+(r.date?r.date.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'2-digit'}):fmtDs(r.p.startDate)+'–'+fmtDs(r.p.endDate))+'</b> · <span style="font-weight:600;">⚠️ no '+esc(g.name)+' '+(r.date?'this month':'this period')+' — missing?</span>'+
+        (tp&&r.date?' <span style="color:var(--text-mid);">· would be in period '+fmtDs(tp.startDate)+'–'+fmtDs(tp.endDate)+'</span>':'')+
+        '</span><span>'+(tp?'↗':'')+'</span></div>';
+    }
+    var x=r.x, st=x.b.status==='cleared'?'✓':x.b.status==='pending'?'P':'·';
+    var why=[]; if(pat.dupP[x.p.id]) why.push('2× in this period'); if(pat.dupM[r.mk]) why.push('2× in '+auMonLbl(r.mk));
+    var hl=why.length;
+    return '<div data-pid="'+x.p.id+'" onclick="jumpToPeriod(event,this.dataset.pid)" style="cursor:pointer;display:flex;justify-content:space-between;gap:8px;font-size:12.5px;padding:'+(hl?'5px 8px;margin:2px -8px;border-left:3px solid var(--amber);background:var(--amber-dim);border-radius:4px;':'4px 0;')+(x.b.status==='cleared'?'opacity:.5;':'')+'">'+
+      '<span><span style="font-family:var(--mono);color:var(--text-dim);display:inline-block;width:14px;">'+st+'</span>'+
+      (x.date?x.date.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'2-digit'}):'Variable')+
+      ' <span style="color:'+(hl?'var(--text-mid)':'var(--text-dim)')+';">· period '+fmtDs(x.p.startDate)+'–'+fmtDs(x.p.endDate)+(x.p.active?' (current)':'')+'</span>'+
+      (x.b.payMethod?' <span style="color:var(--blue);">via '+esc(x.b.payMethod)+'</span>':'')+
+      (x.b.name!==g.name?' <span style="color:var(--text-dim);">“'+esc(x.b.name)+'”</span>':'')+
+      (hl?' <span style="color:var(--amber);font-weight:600;">⚠️ '+why.join(' · ')+'</span>':'')+
+      '</span><span style="white-space:nowrap;">'+(x.b.verified?'✓ ':'')+'↗</span></div>';
+  }).join('');
 }
 function renderAudit(){
   var el=document.getElementById('tab-audit'); if(!el) return;
@@ -1701,16 +1737,7 @@ function auRenderResults(){
           pat.warn.map(function(w){return '<div style="font-size:12px;color:var(--amber);margin-top:3px;">⚠️ '+esc(w)+'</div>';}).join('')+
           pat.note.map(function(w){return '<div style="font-size:11.5px;color:var(--text-dim);margin-top:2px;">ℹ️ '+esc(w)+'</div>';}).join('')+
         '</div>'+
-        (open?'<div style="border-top:1px solid var(--border);padding:6px 12px 8px;">'+g.insts.map(function(x){
-          var st=x.b.status==='cleared'?'✓':x.b.status==='pending'?'P':'·';
-          return '<div data-pid="'+x.p.id+'" onclick="jumpToPeriod(event,this.dataset.pid)" style="cursor:pointer;display:flex;justify-content:space-between;gap:8px;font-size:12.5px;padding:4px 0;'+(x.b.status==='cleared'?'opacity:.5;':'')+'">'+
-            '<span><span style="font-family:var(--mono);color:var(--text-dim);display:inline-block;width:14px;">'+st+'</span>'+
-            (x.date?x.date.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'2-digit'}):'Variable')+
-            ' <span style="color:var(--text-dim);">· period '+fmtDs(x.p.startDate)+'–'+fmtDs(x.p.endDate)+(x.p.active?' (current)':'')+'</span>'+
-            (x.b.payMethod?' <span style="color:var(--blue);">via '+esc(x.b.payMethod)+'</span>':'')+
-            (x.b.name!==g.name?' <span style="color:var(--text-dim);">“'+esc(x.b.name)+'”</span>':'')+
-            '</span><span style="white-space:nowrap;">'+(x.b.verified?'✓ ':'')+'↗</span></div>';
-        }).join('')+'</div>':'')+
+        (open?'<div style="border-top:1px solid var(--border);padding:6px 12px 8px;">'+auInstRows(g,pat)+'</div>':'')+
       '</div>';
     });
   });
@@ -4680,7 +4707,7 @@ dcPersist=function(){_origDcPersist();syncQueuePush();};
 window.addEventListener('beforeunload',function(){if(SYNC.debounce){clearTimeout(SYNC.debounce);syncPushNow();}});
 
 // ═══ SELF-UPDATE CHECK ═══
-var HEATH_BUILD="2026-12-05-STICKYTABS";
+var HEATH_BUILD="2026-12-05-AUDITHL";
 function checkForUpdate(manual){
   try{
     fetch(location.pathname+'?u='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(txt){
