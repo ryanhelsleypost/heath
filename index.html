@@ -122,6 +122,9 @@ body{background:var(--bg);color:var(--text);font-family:var(--mono);font-size:15
 .bill-row{display:flex;align-items:center;gap:10px;padding:7px 14px;border-top:1px solid var(--border);transition:background .12s;}
 .bill-row:hover{background:var(--surface2);}
 .bill-row.cleared{opacity:.32;}
+/* bought Christmas gifts fade like cleared bills, but the 🏦 in-bank toggle stays readable */
+.bill-row.xg-bought>*:not(.xg-bank){opacity:.32;}
+.bill-row.xg-bought .xg-bank:not([style*="grayscale"]){opacity:1;}
 .bill-row.vacation{border-left:2px solid #22c55e;}
 .bill-row.seasonal{border-left:2px solid var(--blue);}
 .bill-row.sec-hdr{background:var(--surface);cursor:default;}
@@ -499,7 +502,7 @@ const ACT_DEL_PH='<span class="act-btn del" aria-hidden="true" style="visibility
 const INCOME_ICON='<span class="bill-ico" title="Income">💵</span>';
 function periodBillsTotal(p) { return p.bills.reduce((s,b)=>s+(b.status==='cleared'?0:billEffAmt(b)),0) + periodPiggyTotal(p) + xmasPeriodCounted(p); }
 // ═══ CHRISTMAS FUND (build 2026-10-03-XMAS) ═══
-// S.xmas = {year, recipients:[{id,name,kind:'person'|'group',budget,members:[{id,name,budget}],open}], gifts:[{id,rid,mid,desc,date,cost,bought}],
+// S.xmas = {year, recipients:[{id,name,kind:'person'|'group',budget,members:[{id,name,budget}],open}], gifts:[{id,rid,mid,desc,date,cost,bought,banked}],  (banked = charge shows in the bank — build 2026-12-07-XMASBANK)
 //           periodStatus:{periodId:'upcoming'|'pending'|'cleared'}, archive:{year:{recipients,gifts}}}
 // Each gift with a date lands in the Heath pay period containing that date as one "🎄 Christmas gifts" line.
 // A gift with no cost counts as its share of the remaining budget (budget − costed gifts, split across uncosted gifts).
@@ -647,7 +650,10 @@ function renderXmas(){
       '<span style="color:var(--green);">🎁 '+xmasGiftCount()+' getting gifts <span style="font-weight:500;color:var(--text-dim);">('+xmasGiftsDone()+' done)</span></span>'+
       (xmasCookieCount()?'<span style="color:#d6a15b;">🍪 '+xmasCookieCount()+' '+(xmasCookieCount()===1?'person':'people')+' getting cookies</span><span style="color:#d6a15b;">📦 '+xmasBoxCount()+' box'+(xmasBoxCount()!==1?'es':'')+' <span style="font-weight:500;color:var(--text-dim);">('+xmasBoxesDone()+' made)</span></span>':'')+
     '</div>'+
-    '<div style="font-size:12px;color:var(--text-dim);">✓ Bought '+fmtD(bought)+' · still to buy '+fmtD(Math.max(0,cost-bought))+(undated?' · <span style="color:var(--amber);">'+undated+' undated gift'+(undated>1?'s':'')+' not in Heath yet</span>':'')+'</div>'+
+    '<div style="font-size:12px;color:var(--text-dim);">✓ Bought '+fmtD(bought)+' · still to buy '+fmtD(Math.max(0,cost-bought))+
+      ' · 🏦 in bank '+fmtD(xmasCostSum(X.gifts.filter(function(g){return g.banked;})))+
+      (function(){ var nb=X.gifts.filter(function(g){return g.bought&&!g.banked;}); return nb.length?' · <span style="color:var(--amber);">'+nb.length+' bought gift'+(nb.length>1?'s':'')+' ('+fmtD(xmasCostSum(nb))+') not in the bank yet</span>':''; })()+
+      (undated?' · <span style="color:var(--amber);">'+undated+' undated gift'+(undated>1?'s':'')+' not in Heath yet</span>':'')+'</div>'+
     xmasHeathHtml()+
   '</div>';
   h+=xmasSuppliesHtml();
@@ -671,11 +677,12 @@ function xmasHeathHtml(){
 }
 function xmasGiftRow(g){
   var eff=xmasEffective(g), has=xmasHasCost(g);
-  return '<div class="bill-row'+(g.bought?' cleared':'')+'" style="padding-left:24px;">'+
+  return '<div class="bill-row'+(g.bought?' xg-bought':'')+'" style="padding-left:24px;">'+
     '<button class="status-btn'+(g.bought?' cleared':'')+'" title="'+(g.bought?'Bought — tap to unmark':'Tap when bought')+'" data-g="'+g.id+'" onclick="xmasToggleBought(this.dataset.g)">'+(g.bought?'✓':'·')+'</button>'+
     '<div class="bill-day" style="min-width:46px;font-size:11px;white-space:nowrap;">'+(g.date?xmasFmtDate(g.date):'<span style="color:var(--amber);" title="No date — not in Heath yet">—</span>')+'</div>'+
     '<div class="bill-name'+(g.bought?' struck':'')+'">'+esc(g.desc||'Gift')+'</div>'+
     '<div class="bill-amt" style="color:var(--text);">'+(has?fmtD(g.cost):'<span style="color:var(--text-dim);font-size:12px;" title="No cost yet — using its share of the budget">~'+fmtD(eff)+'</span>')+'</div>'+
+    '<button title="'+(g.banked?'Reflected in the bank ✓ — tap to unmark':'Tap once this shows in the bank')+'" data-g="'+g.id+'" onclick="xmasToggleBanked(this.dataset.g)" class="act-btn xg-bank" style="flex-shrink:0;border-radius:6px;'+(g.banked?'background:var(--green-dim);border:1px solid var(--green);':'border:1px dashed var(--border2);filter:grayscale(1);opacity:.45;')+'">🏦</button>'+
     '<div class="bill-acts"><button class="act-btn" data-g="'+g.id+'" onclick="xmasGiftModal(null,null,this.dataset.g)">✏️</button><button class="act-btn del" data-g="'+g.id+'" onclick="xmasDelGift(this.dataset.g)">🗑️</button></div>'+
   '</div>';
 }
@@ -696,6 +703,8 @@ function xmasRecipientCard(r,last){
   var meta=[all.length?all.length+' gift'+(all.length!==1?'s':''):'no gifts yet'];
   if(r.kind==='group') meta.push((r.members||[]).length+' member'+((r.members||[]).length!==1?'s':''));
   if(bought) meta.push('✓'+bought+' bought');
+  var banked=all.filter(function(g){return g.banked;}).length;
+  if(banked) meta.push('🏦'+banked+(banked===bought?'':'/'+bought));
   if(r.kind!=='group'&&!xmasGetsGift(r)) meta[0]=r.cookies?'cookies only':'no gift';
   var h='<div class="xr-card" data-r="'+r.id+'" style="border-left:3px solid '+accent+';">'+
     '<div class="xr-row" style="display:flex;align-items:center;gap:9px;padding:8px 10px 8px 11px;cursor:pointer;" data-r="'+r.id+'" onclick="xmasToggleOpen(this.dataset.r)">'+
@@ -861,7 +870,9 @@ function xmasArchiveHtml(){
     ys.map(function(y){var a=A[y]||{};var c=xmasCostSum(a.gifts||[]);return '<div style="border:1px dashed var(--border2);border-radius:8px;padding:10px 14px;margin-bottom:8px;opacity:.7;display:flex;justify-content:space-between;font-size:13px;"><span>🎄 '+y+' · '+(a.recipients||[]).length+' people · '+(a.gifts||[]).length+' gifts</span><span>'+fmtD(c)+'</span></div>';}).join('');
 }
 function xmasToggleOpen(rid){ var r=xmasR(rid); if(r){ r.open=r.open!==true; persist(); renderXmas(); } }
-function xmasToggleBought(gid){ var g=xmasGift(gid); if(g){ g.bought=!g.bought; xmasSave(); } }
+function xmasToggleBought(gid){ var g=xmasGift(gid); if(g){ g.bought=!g.bought; if(!g.bought) g.banked=false; xmasSave(); } }
+// in the bank implies bought
+function xmasToggleBanked(gid){ var g=xmasGift(gid); if(g){ g.banked=!g.banked; if(g.banked) g.bought=true; xmasSave(); } }
 function xmasDelGift(gid){ var g=xmasGift(gid); if(!g||!confirm('Delete "'+(g.desc||'gift')+'"?')) return; var X=ensureXmas(); X.gifts=X.gifts.filter(function(x){return x.id!==gid;}); xmasSave(); }
 
 // ── gift modal ──
@@ -881,6 +892,7 @@ function xmasGiftModal(rid,mid,gid){
       '<span class="m-lbl">When will you buy it? (puts it in that pay period)</span><input class="m-input" id="xg-date" type="date" value="'+(g&&g.date?g.date:'')+'">'+
       '<span class="m-lbl">Cost ($) — leave blank to use the budget</span><input class="m-input" id="xg-cost" type="number" inputmode="decimal" min="0" step="0.01" value="'+(g&&xmasHasCost(g)?g.cost:'')+'" placeholder="blank = budget share">'+
       '<label style="display:flex;align-items:center;gap:8px;margin:2px 0 10px;font-size:13px;color:var(--text-mid);cursor:pointer;"><input type="checkbox" id="xg-bought" '+(g&&g.bought?'checked':'')+' style="width:15px;height:15px;accent-color:var(--green);"> ✓ Already bought</label>'+
+      '<label style="display:flex;align-items:center;gap:8px;margin:-4px 0 10px;font-size:13px;color:var(--text-mid);cursor:pointer;"><input type="checkbox" id="xg-banked" '+(g&&g.banked?'checked':'')+' onchange="if(this.checked)document.getElementById(\'xg-bought\').checked=true" style="width:15px;height:15px;accent-color:var(--green);"> 🏦 Reflected in the bank</label>'+
       '<div class="m-actions"><button class="btn" onclick="closeModal()">Cancel</button>'+
       '<button class="btn primary" data-r="'+rid+'" data-g="'+(gid||'')+'" onclick="xmasSaveGift(this.dataset.r,this.dataset.g||null)">Save</button></div>'+
     '</div></div>';
@@ -896,7 +908,8 @@ function xmasSaveGift(rid,gid){
   var bought=!!document.getElementById('xg-bought').checked;
   var g=gid?xmasGift(gid):null;
   if(!g){ g={id:uid(),rid:rid}; X.gifts.push(g); }
-  g.desc=desc||'Gift'; g.date=date; g.cost=cost; g.mid=mid; g.bought=bought;
+  var banked=!!document.getElementById('xg-banked').checked; if(banked) bought=true;
+  g.desc=desc||'Gift'; g.date=date; g.cost=cost; g.mid=mid; g.bought=bought; g.banked=banked;
   closeModal(); xmasSave();
 }
 
@@ -4707,7 +4720,7 @@ dcPersist=function(){_origDcPersist();syncQueuePush();};
 window.addEventListener('beforeunload',function(){if(SYNC.debounce){clearTimeout(SYNC.debounce);syncPushNow();}});
 
 // ═══ SELF-UPDATE CHECK ═══
-var HEATH_BUILD="2026-12-05-AUDITHL";
+var HEATH_BUILD="2026-12-07-XMASBANK";
 function checkForUpdate(manual){
   try{
     fetch(location.pathname+'?u='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(txt){
