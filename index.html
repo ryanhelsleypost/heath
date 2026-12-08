@@ -537,9 +537,7 @@ function xmasEffective(g){
 }
 function xmasPeriodGifts(p){ return ensureXmas().gifts.filter(function(g){return g.date&&g.date>=p.startDate&&g.date<=p.endDate;}); }
 function xmasPeriodAmt(p){ return Math.round(xmasPeriodGifts(p).reduce(function(s,g){return s+xmasEffective(g);},0)*100)/100; }
-// Banked gifts (charge already shows in the bank) are already in the balance, so they stop counting — like a cleared bill. (build 2026-12-07-XMASTALLY)
-function xmasPeriodBanked(p){ return Math.round(xmasPeriodGifts(p).filter(function(g){return g.banked;}).reduce(function(s,g){return s+xmasEffective(g);},0)*100)/100; }
-function xmasPeriodCounted(p){ return (ensureXmas().periodStatus[p.id]==='cleared')?0:Math.round((xmasPeriodAmt(p)-xmasPeriodBanked(p))*100)/100; }
+function xmasPeriodCounted(p){ return (ensureXmas().periodStatus[p.id]==='cleared')?0:xmasPeriodAmt(p); }
 function xmasCycleStatus(pid){
   var X=ensureXmas(), st=X.periodStatus[pid]||'upcoming';
   X.periodStatus[pid]=st==='upcoming'?'pending':st==='pending'?'cleared':'upcoming';
@@ -547,15 +545,14 @@ function xmasCycleStatus(pid){
 }
 function xmasBillRow(p){
   var gifts=xmasPeriodGifts(p); if(!gifts.length) return '';
-  var amt=xmasPeriodCounted(p), bk=xmasPeriodBanked(p), st=ensureXmas().periodStatus[p.id]||'upcoming';
-  var isCl=st==='cleared'||(amt<=0&&gifts.every(function(g){return g.banked;}));
+  var amt=xmasPeriodAmt(p), st=ensureXmas().periodStatus[p.id]||'upcoming', isCl=st==='cleared';
   var who=[]; gifts.forEach(function(g){var r=xmasR(g.rid); if(r&&who.indexOf(r.name)<0) who.push(r.name);});
   var est=gifts.some(function(g){return !xmasHasCost(g);});
   return '<div class="bill-row'+(isCl?' cleared':'')+'">'+
     '<button class="status-btn '+st+'" title="Christmas gifts dated in this period — tap to cycle Upcoming / Pending / Cleared" onclick="xmasCycleStatus(\''+p.id+'\')">'+(st==='upcoming'?'·':st==='pending'?'P':'✓')+'</button>'+
     '<div class="bill-day">~</div>'+
     '<div class="bill-name'+(isCl?' struck':'')+'" style="cursor:pointer;" onclick="setTab(\'xmas\')" title="Open Christmas Fund">'+billIconHtml('christmas')+'Christmas gifts <span style="font-size:11px;color:var(--text-dim);">('+gifts.length+')</span>'+
-      '<div style="font-size:10.5px;color:var(--text-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+esc(who.join(' · '))+(est?' · incl. budget est.':'')+(bk>0&&st!=='cleared'?' · 🏦 '+fmtD(bk)+' already in bank':'')+'</div></div>'+
+      '<div style="font-size:10.5px;color:var(--text-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+esc(who.join(' · '))+(est?' · incl. budget est.':'')+'</div></div>'+
     '<div class="bill-amt '+(isCl?'dim':'out')+'">'+(isCl?'—':'-'+fmtD(amt))+'</div>'+
     '<div class="bill-acts">'+ACT_EYE_PH+'<button class="act-btn" title="Open Christmas Fund" onclick="setTab(\'xmas\')">🎄</button>'+ACT_DEL_PH+'</div>'+
   '</div>';
@@ -682,15 +679,15 @@ function xmasBankTallyHtml(){
       '<span style="color:var(--text-mid);"><b style="color:var(--text);">'+fmtD(left)+'</b> still to come out</span>'+
     '</div>'+
     '<div style="background:var(--border);border-radius:6px;height:6px;overflow:hidden;margin:6px 0 2px;"><div style="height:6px;width:'+pct+'%;background:var(--green);"></div></div>'+
-    '<div style="font-size:11px;color:var(--text-dim);">Banked gifts are already in your balance, so they no longer count against your pay periods.</div>'+
+    '<div style="font-size:11px;color:var(--text-dim);">Info only — doesn’t change your pay periods.</div>'+
   '</div>';
 }
 function xmasHeathHtml(){
-  var rows=S.periods.map(function(p){return {p:p,a:xmasPeriodAmt(p),c:xmasPeriodCounted(p)};}).filter(function(x){return x.a>0;});
+  var rows=S.periods.map(function(p){return {p:p,a:xmasPeriodAmt(p)};}).filter(function(x){return x.a>0;});
   if(!rows.length) return '';
   return '<div style="margin-top:10px;border-top:1px solid var(--border);padding-top:8px;font-size:12px;color:var(--text-dim);">'+
     '<div style="letter-spacing:.08em;text-transform:uppercase;font-size:10px;margin-bottom:4px;">In your pay periods</div>'+
-    rows.map(function(x){var st=ensureXmas().periodStatus[x.p.id];return '<div data-pid="'+x.p.id+'" onclick="jumpToPeriod(event,this.dataset.pid)" style="display:flex;justify-content:space-between;padding:3px 0;cursor:pointer;"><span>'+fmtDs(x.p.startDate)+' – '+fmtDs(x.p.endDate)+(st==='cleared'||x.c<=0?' ✓':'')+' ↗</span><span>'+(x.c>0?'<span style="color:var(--red);">-'+fmtD(x.c)+'</span>':'<span style="color:var(--text-dim);">—</span>')+(x.c<x.a&&st!=='cleared'?' <span style="color:var(--text-dim);font-size:11px;">(🏦 '+fmtD(x.a-x.c)+')</span>':'')+'</span></div>';}).join('')+
+    rows.map(function(x){var st=ensureXmas().periodStatus[x.p.id];return '<div data-pid="'+x.p.id+'" onclick="jumpToPeriod(event,this.dataset.pid)" style="display:flex;justify-content:space-between;padding:3px 0;cursor:pointer;"><span>'+fmtDs(x.p.startDate)+' – '+fmtDs(x.p.endDate)+(st==='cleared'?' ✓':'')+' ↗</span><span style="color:var(--red);">-'+fmtD(x.a)+'</span></div>';}).join('')+
   '</div>';
 }
 function xmasGiftRow(g){
@@ -4738,7 +4735,7 @@ dcPersist=function(){_origDcPersist();syncQueuePush();};
 window.addEventListener('beforeunload',function(){if(SYNC.debounce){clearTimeout(SYNC.debounce);syncPushNow();}});
 
 // ═══ SELF-UPDATE CHECK ═══
-var HEATH_BUILD="2026-12-07-XMASTALLY";
+var HEATH_BUILD="2026-12-07-XMASINFO";
 function checkForUpdate(manual){
   try{
     fetch(location.pathname+'?u='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(txt){
