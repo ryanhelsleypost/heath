@@ -652,7 +652,9 @@ function renderXmas(){
     '</div>'+
     '<div style="font-size:12px;color:var(--text-dim);">✓ Bought '+fmtD(bought)+' · still to buy '+fmtD(Math.max(0,cost-bought))+
 
-      (function(){ var nb=X.gifts.filter(function(g){return g.bought&&!g.banked;}); return nb.length?' · <span style="color:var(--amber);">'+nb.length+' bought gift'+(nb.length>1?'s':'')+' ('+fmtD(xmasCostSum(nb))+') not in the bank yet</span>':''; })()+
+      (function(){ var nb=X.gifts.filter(function(g){return g.bought&&!g.banked;}); var n=nb.length, amt=nb.reduce(function(s,g){return s+xmasEffective(g);},0);
+        xmasEntries().forEach(function(e){ var mid=e.r.kind==='group'?e.x.id:null; if(xmasGetsGift(e.x)&&e.x.giftDone&&!e.x.banked&&!xmasEntryGifts(e.r.id,mid).length){ n++; amt+=Number(e.x.budget)||0; } });
+        return n?' · <span style="color:var(--amber);">'+n+' bought, not in the bank yet ('+fmtD(amt)+')</span>':''; })()+
       (undated?' · <span style="color:var(--amber);">'+undated+' undated gift'+(undated>1?'s':'')+' not in Heath yet</span>':'')+'</div>'+
     xmasBankTallyHtml()+
     xmasHeathHtml()+
@@ -669,9 +671,14 @@ function renderXmas(){
   xmasDragInit();
 }
 function xmasBankTallyHtml(){
-  var X=ensureXmas(); if(!X.gifts.length) return '';
-  var tot=X.gifts.reduce(function(s,g){return s+xmasEffective(g);},0);
-  var bk=X.gifts.filter(function(g){return g.banked;}).reduce(function(s,g){return s+xmasEffective(g);},0);
+  var X=ensureXmas(), tot=0, bk=0;
+  xmasEntries().forEach(function(e){ if(!xmasGetsGift(e.x)) return; var mid=e.r.kind==='group'?e.x.id:null;
+    var gs=xmasEntryGifts(e.r.id,mid);
+    if(gs.length) gs.forEach(function(g){ var a=xmasEffective(g); tot+=a; if(g.banked) bk+=a; });
+    else { var a=Number(e.x.budget)||0; tot+=a; if(e.x.banked) bk+=a; } });
+  // whole-group gifts (group with members, gift not tied to a member)
+  X.recipients.forEach(function(r){ if(r.kind==='group'&&(r.members||[]).length) xmasGiftsOf(r.id,null).forEach(function(g){ var a=xmasEffective(g); tot+=a; if(g.banked) bk+=a; }); });
+  if(!tot&&!bk) return '';
   var left=Math.max(0,tot-bk), pct=tot>0?Math.min(100,Math.round(bk/tot*100)):0;
   return '<div style="margin-top:10px;border-top:1px solid var(--border);padding-top:8px;">'+
     '<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;flex-wrap:wrap;">'+
@@ -679,7 +686,7 @@ function xmasBankTallyHtml(){
       '<span style="color:var(--text-mid);"><b style="color:var(--text);">'+fmtD(left)+'</b> still to come out</span>'+
     '</div>'+
     '<div style="background:var(--border);border-radius:6px;height:6px;overflow:hidden;margin:6px 0 2px;"><div style="height:6px;width:'+pct+'%;background:var(--green);"></div></div>'+
-    '<div style="font-size:11px;color:var(--text-dim);">Info only — doesn’t change your pay periods.</div>'+
+    '<div style="font-size:11px;color:var(--text-dim);">Info only — doesn’t change your pay periods. People with no gifts listed count at their budget.</div>'+
   '</div>';
 }
 function xmasHeathHtml(){
@@ -736,6 +743,8 @@ function xmasRecipientCard(r,last){
       '<div style="font-size:13px;white-space:nowrap;">'+xmasTotLine(cost,budget)+'</div>'+
       (r.kind==='group'?(function(){var gg=(r.members||[]).filter(function(m){return xmasGetsGift(m);}).length;
          return '<span class="xgf-slot" title="Members getting gifts">'+(gg?'<span class="xgf-n" style="font-size:10.5px;color:var(--green);">×'+gg+'</span>':'')+'<button class="act-btn" tabindex="-1" onclick="event.stopPropagation()" style="font-size:14px;padding:3px 4px;position:relative;cursor:default;'+(gg?'':'opacity:.12;filter:grayscale(1);')+'">🎁'+xmasDoneMark(gg&&(r.members||[]).filter(function(m){return xmasGetsGift(m);}).every(function(m){return m.giftDone;}))+'</button></span>';})():xmasGiftBtn(xmasGetsGift(r),r.id,null))+
+      (r.kind==='group'?(function(){var gm=(r.members||[]).filter(function(m){return xmasGetsGift(m);}); var allB=gm.length&&gm.every(function(m){return xmasEntryBankedOn(r.id,m.id);});
+         return '<span class="xgf-slot" title="Members reflected in the bank — set them per member"><button class="act-btn" tabindex="-1" onclick="event.stopPropagation()" style="font-size:14px;padding:3px 4px;position:relative;cursor:default;'+(gm.length?(allB?'':'opacity:.22;filter:grayscale(1);'):'opacity:.12;filter:grayscale(1);')+'">🏦'+xmasDoneMark(allB)+'</button></span>';})():xmasEntryBankBtn(r.id,null))+
       (r.kind==='group'?(function(){var gc=(r.members||[]).reduce(function(n,m){return n+(m.cookies?xmasHeads(m):0);},0);
          return '<span class="xck-slot" title="Cookies for this group\'s members — set them per member">'+(gc?'<span style="font-size:10.5px;color:#d6a15b;">×'+gc+'</span>':'')+'<button class="act-btn" tabindex="-1" onclick="event.stopPropagation()" style="font-size:14px;padding:3px 4px;position:relative;cursor:default;'+(gc?'':'opacity:.12;filter:grayscale(1);')+'">🍪'+xmasDoneMark(gc&&(r.members||[]).filter(function(m){return m.cookies;}).every(function(m){return m.cookiesDone;}))+'</button>'+'</span>';})():xmasCookieBtn(!!r.cookies,r.id,null))+
       '<button class="act-btn xck-pen" style="font-size:13px;padding:4px 6px;" data-r="'+r.id+'" onclick="event.stopPropagation();xmasRecipientModal(this.dataset.r)">✏️</button>'+
@@ -745,7 +754,7 @@ function xmasRecipientCard(r,last){
     if(r.kind==='group'){
       (r.members||[]).forEach(function(m){
         var mg=xmasGiftsOf(r.id,m.id);
-        h+='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 10px 3px 34px;font-size:11.5px;color:var(--text-mid);letter-spacing:.03em;"><span style="font-weight:700;flex:1;">'+esc(m.name)+'</span><span>'+xmasTotLine(xmasCostSum(mg),Number(m.budget)||0)+'</span>'+xmasGiftBtn(xmasGetsGift(m),r.id,m.id)+xmasCookieBtn(!!m.cookies,r.id,m.id)+'<span class="xck-pen"></span></div>';
+        h+='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 10px 3px 34px;font-size:11.5px;color:var(--text-mid);letter-spacing:.03em;"><span style="font-weight:700;flex:1;">'+esc(m.name)+'</span><span>'+xmasTotLine(xmasCostSum(mg),Number(m.budget)||0)+'</span>'+xmasGiftBtn(xmasGetsGift(m),r.id,m.id)+xmasEntryBankBtn(r.id,m.id)+xmasCookieBtn(!!m.cookies,r.id,m.id)+'<span class="xck-pen"></span></div>';
         mg.forEach(function(g){h+=xmasGiftRow(g);});
         h+=xmasAddGiftBtn(r.id,m.id,'Add for '+esc(m.name)+'…');
       });
@@ -788,8 +797,26 @@ function xmasToggleGift(rid,mid){
   if(!xmasGetsGift(x)){ x.gift=true; x.giftDone=false; }        // off → to buy
   else if(!x.giftDone){ x.giftDone=true; }                      // to buy → bought
   else { x.gift=false; x.giftDone=false; }                      // bought → off
+  if(!x.giftDone) x.banked=false;                               // not bought → can't be in the bank
   persist(); renderXmas();
 }
+// ── 🏦 in-bank per ENTRY (person or group member), same rules as gift lines (build 2026-12-08-XMASBANK2) ──
+// Info only. On = entry flagged banked, or it has gift lines and all are banked. Banking implies bought.
+function xmasEntryGifts(rid,mid){ var r=xmasR(rid); if(!r) return []; return r.kind==='group'?xmasGiftsOf(rid,mid||null):xmasGiftsOf(rid); }
+function xmasEntryBankedOn(rid,mid){ var x=xmasFind(rid,mid); if(!x) return false; var gs=xmasEntryGifts(rid,mid); return gs.length?gs.every(function(g){return g.banked;}):!!x.banked; }
+function xmasEntryBankBtn(rid,mid){
+  var x=xmasFind(rid,mid), gets=xmasGetsGift(x), on=gets&&xmasEntryBankedOn(rid,mid);
+  return '<span class="xgf-slot"><button class="act-btn" title="'+(!gets?'No gift for this person':on?'Reflected in the bank ✓ — tap to unmark':'Tap once this shows in the bank')+'" data-r="'+rid+'" data-m="'+(mid||'')+'" onclick="event.stopPropagation();xmasToggleEntryBank(this.dataset.r,this.dataset.m||null)" style="'+xmasBtnStyle(on)+(gets?'':'visibility:hidden;')+'">🏦'+xmasDoneMark(on)+'</button></span>';
+}
+function xmasToggleEntryBank(rid,mid){
+  var x=xmasFind(rid,mid); if(!x||!xmasGetsGift(x)) return;
+  var on=!xmasEntryBankedOn(rid,mid), gs=xmasEntryGifts(rid,mid);
+  x.banked=on; if(on){ x.gift=true; x.giftDone=true; }
+  gs.forEach(function(g){ g.banked=on; if(on) g.bought=true; });
+  xmasSave();
+}
+// planned $ for an entry: its gift lines, or its budget when no gifts are listed yet
+function xmasEntryAmt(rid,mid,x){ var gs=xmasEntryGifts(rid,mid); return gs.length?gs.reduce(function(s,g){return s+xmasEffective(g);},0):(Number(x.budget)||0); }
 // ── 🍪 Cookie supplies: a plain list of item · qty · cost each (build 2026-10-03-XMASSUP) ──
 function xmasSupplies(){ var X=ensureXmas(); X.supplies=X.supplies||[]; return X.supplies; }
 function xmasSupLine(it){ return Math.round((Number(it.qty)||0)*(Number(it.cost)||0)*100)/100; }
@@ -4735,7 +4762,7 @@ dcPersist=function(){_origDcPersist();syncQueuePush();};
 window.addEventListener('beforeunload',function(){if(SYNC.debounce){clearTimeout(SYNC.debounce);syncPushNow();}});
 
 // ═══ SELF-UPDATE CHECK ═══
-var HEATH_BUILD="2026-12-07-XMASINFO";
+var HEATH_BUILD="2026-12-08-XMASBANK2";
 function checkForUpdate(manual){
   try{
     fetch(location.pathname+'?u='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(txt){
