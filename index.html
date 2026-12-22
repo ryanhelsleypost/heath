@@ -87,6 +87,10 @@ body{background:var(--bg);color:var(--text);font-family:var(--mono);font-size:15
 .fc-row .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
 .fc-row small{display:block;font-size:11px;color:var(--text-dim);}
 .fc-row .btn{min-height:32px;white-space:nowrap;}
+.fc-acts{display:flex;gap:6px;justify-content:flex-end;}
+@media(min-width:600px){.fc-row.act .fc-acts{min-width:176px;}}
+@media(max-width:599px){.fc-row.act{flex-wrap:wrap;row-gap:6px;padding:9px 0;}.fc-row.act .nm{flex:1 1 60%;}.fc-row.act .fc-acts{flex:1 0 100%;}}
+.fc-row.ign .nm,.fc-row.ign .v{opacity:.55;}
 .fc-more{width:100%;margin-top:8px;min-height:40px;}
 .yr-group{scroll-margin-top:calc(var(--hdr-h,0px) + var(--tab-h,44px));}
 .yr-bar{position:sticky;top:calc(var(--hdr-h,0px) + var(--tab-h,44px));z-index:80;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 2px 8px;background:var(--bg);}
@@ -1460,7 +1464,13 @@ function schedLandedNote(t,pid,from){
 }
 
 // ═══ FORECAST (build 2026-12-22-SCHEDULES) ═══
-var FC={year:null,all:false};
+var FC={year:null,all:false,hid:false};
+// Ignored suggestions are saved with the ledger (synced), per year. They only hide the reminder; no bill changes.
+function fcIgnore(yr,name,on){
+  if(!S.settings)S.settings={}; const k=yr+'|'+name.toLowerCase();
+  const list=(S.settings.fcIgnore||[]).filter(function(x){return x!==k;}); if(on)list.push(k);
+  S.settings.fcIgnore=list; persist(); renderForecast();
+}
 function fcData(){
   const y0=new Date().getFullYear(), yEnd=y0+3, last=S.periods[S.periods.length-1]; if(!last) return null;
   const virt=[]; let next=fmtDate(addDays(new Date(last.endDate+'T00:00:00'),1));
@@ -1504,11 +1514,15 @@ function renderForecast(){
     (D.last<y+'-12-31'?' Your pay periods stop '+new Date(D.last+'T00:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})+'; after that, Heath continues everything marked Repeats or Yearly.':'')+'</div></div>';
   if(hasPrev){
     const gone=D.rows.filter(function(r){return r.sec!=='in'&&r.y[prev]&&!r.y[y]&&!D.rows.some(function(q){return q!==r&&q.sec!=='in'&&q.y[y]&&q.name.toLowerCase()===r.name.toLowerCase();});}).sort(function(a,b){return b.y[prev]-a.y[prev];});
+    const ign=(S.settings&&S.settings.fcIgnore)||[], isIgn=function(r){return ign.indexOf(prev+'|'+r.name.toLowerCase())>=0;};
+    const open=gone.filter(function(r){return !isIgn(r);}), hid=gone.filter(isIgn);
     if(gone.length){
-      const sum=gone.reduce(function(s,r){return s+r.y[prev];},0), show=FC.all?gone:gone.slice(0,6);
-      h+='<div class="fc-card warn"><div class="fc-h">In '+prev+', not planned in '+y+'<b>'+fmtD(sum)+'</b></div><div class="fc-note">Will any of these happen again? Make those yearly.</div>'+
-        show.map(function(r){const ref=r.ref[prev];return '<div class="fc-row"><span class="nm">'+esc(r.name)+'</span><span class="v">'+n(r.y[prev])+'</span>'+(ref&&r.sec==='once'?'<button class="btn sm" onclick="editBillRow(\''+ref.pid+'\',\''+ref.bid+'\',\'yearly\')">Make yearly</button>':'<span class="fc-gap"></span>')+'</div>';}).join('')+
-        (gone.length>6?'<button class="btn fc-more" onclick="FC.all=!FC.all;renderForecast()">'+(FC.all?'Show fewer':'Show all '+gone.length)+'</button>':'')+'</div>';
+      const sum=open.reduce(function(s,r){return s+r.y[prev];},0), show=FC.all?open:open.slice(0,6);
+      const ib=function(r,on){return '<button class="btn sm" data-n="'+esc(r.name)+'" aria-label="'+(on?'Ignore ':'Restore ')+esc(r.name)+'" onclick="fcIgnore('+prev+',this.dataset.n,'+on+')">'+(on?'Ignore':'Restore')+'</button>';};
+      h+='<div class="fc-card'+(open.length?' warn':'')+'"><div class="fc-h">In '+prev+', not planned in '+y+'<b>'+fmtD(sum)+'</b></div><div class="fc-note">'+(open.length?'Will any of these happen again? Make those yearly and ignore the rest.':'All reviewed.')+'</div>'+
+        show.map(function(r){const ref=r.ref[prev];return '<div class="fc-row act"><span class="nm">'+esc(r.name)+'</span><span class="v">'+n(r.y[prev])+'</span><span class="fc-acts">'+ib(r,true)+(ref&&r.sec==='once'?'<button class="btn sm" onclick="editBillRow(\''+ref.pid+'\',\''+ref.bid+'\',\'yearly\')">Make yearly</button>':'')+'</span></div>';}).join('')+
+        (open.length>6?'<button class="btn fc-more" onclick="FC.all=!FC.all;renderForecast()">'+(FC.all?'Show fewer':'Show all '+open.length)+'</button>':'')+
+        (hid.length?'<button class="btn fc-more" onclick="FC.hid=!FC.hid;renderForecast()">'+(FC.hid?'Hide ignored':'Show '+hid.length+' ignored')+'</button>'+(FC.hid?hid.map(function(r){return '<div class="fc-row act ign"><span class="nm">'+esc(r.name)+'</span><span class="v">'+n(r.y[prev])+'</span><span class="fc-acts">'+ib(r,false)+'</span></div>';}).join(''):''):'')+'</div>';
     }
   }
   [['in','Money in'],['repeats','Repeats'],['yearly','Yearly'],['once','One time']].forEach(function(sc){
@@ -4907,7 +4921,7 @@ dcPersist=function(){_origDcPersist();syncQueuePush();};
 window.addEventListener('beforeunload',function(){if(SYNC.debounce){clearTimeout(SYNC.debounce);syncPushNow();}});
 
 // ═══ SELF-UPDATE CHECK ═══
-var HEATH_BUILD="2026-12-22-SCHEDULES";
+var HEATH_BUILD="2026-12-22-IGNORE";
 function checkForUpdate(manual){
   try{
     fetch(location.pathname+'?u='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(txt){
