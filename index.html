@@ -87,6 +87,22 @@ body{background:var(--bg);color:var(--text);font-family:var(--mono);font-size:15
 .fc-row .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
 .fc-row small{display:block;font-size:11px;color:var(--text-dim);}
 .fc-row .btn{min-height:32px;white-space:nowrap;}
+#sub-bar .seg{margin-bottom:14px;}
+#sub-bar .seg-b{min-height:40px;font-size:13px;}
+.ms-top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;}
+.ms-top .fc-title{margin:0;} .ms-top .btn{min-height:40px;white-space:nowrap;}
+.ms-sum{display:flex;gap:14px;margin-bottom:8px;} .ms-sum div{flex:1;} .ms-sum div:last-child{flex:.6;}
+.ms-sum b{display:block;font-size:20px;line-height:1.3;} .ms-sum span{font-size:11.5px;color:var(--text-dim);}
+.ms-n{margin:0 2px 8px;}
+.ms-group{margin-top:20px;}
+.ms-h{display:flex;justify-content:space-between;gap:12px;font-size:14px;font-weight:700;margin:0 2px 8px;} .ms-h span:last-child{font-weight:500;color:var(--text-mid);}
+.ms-list{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;} .ms-list.off .nm,.ms-list.off .v{opacity:.65;}
+.ms-row{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;padding:8px 12px;border:0;background:transparent;color:var(--text);font:inherit;font-size:14px;text-align:left;cursor:pointer;}
+.ms-row+.ms-row{border-top:1px solid var(--border);}
+.ms-row:active{background:var(--surface2);}
+.ms-row .nm{flex:1;min-width:0;overflow-wrap:anywhere;} .ms-row .v{text-align:right;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums;}
+.ms-row small{display:block;font-size:11.5px;font-weight:400;color:var(--text-dim);} .ms-row small.warn{color:var(--amber);}
+.ms-row .ch{color:var(--text-dim);font-size:18px;}
 .fc-acts{display:flex;gap:6px;justify-content:flex-end;}
 @media(min-width:600px){.fc-row.act .fc-acts{min-width:176px;}}
 @media(max-width:599px){.fc-row.act{flex-wrap:wrap;row-gap:6px;padding:9px 0;}.fc-row.act .nm{flex:1 1 60%;}.fc-row.act .fc-acts{flex:1 0 100%;}}
@@ -302,14 +318,13 @@ body.theme-mint { --bg:#eef7f0; --surface:#ffffff; --surface2:#dfeee3; --border:
   <div id="digest-banner"></div>
   <div class="tab-bar">
     <button class="tab-btn active" id="tab-btn-periods" onclick="setTab('periods')">Pay Periods</button>
-    <button class="tab-btn" id="tab-btn-forecast" onclick="setTab('forecast')">🔭 Forecast</button>
-    <button class="tab-btn" id="tab-btn-debt" onclick="setTab('debt')">💀 Debt Collector</button>
-    <button class="tab-btn" id="tab-btn-piggy" onclick="setTab('piggy')">🐷 Piggy Bank</button>
-    <button class="tab-btn" id="tab-btn-xmas" onclick="setTab('xmas')">🎄 Christmas</button>
-    <button class="tab-btn" id="tab-btn-trends" onclick="setTab('trends')">📈 Trends</button>
-    <button class="tab-btn" id="tab-btn-audit" onclick="setTab('audit')">🔎 Audit</button>
+    <button class="tab-btn" id="tab-btn-forecast" onclick="openGroup('forecast')">Forecast</button>
+    <button class="tab-btn" id="tab-btn-master" onclick="setTab('master')">Master</button>
+    <button class="tab-btn" id="tab-btn-extras" onclick="openGroup('extras')">Extras</button>
   </div>
+  <div id="sub-bar" style="display:none"></div>
   <div id="tab-periods"></div>
+  <div id="tab-master" style="display:none"></div>
   <div id="tab-debt" style="display:none"></div>
   <div id="tab-piggy" style="display:none"></div>
   <div id="tab-xmas" style="display:none"></div>
@@ -1440,7 +1455,7 @@ function schedInner(id){
   const row=function(lbl,ctl){return '<label class="sch-row"><span>'+lbl+'</span>'+ctl+'</label>';};
   const sel=function(key,cur,opts,num){return '<select onchange="schedSet(\''+id+'\',\''+key+'\','+(num?'this.value===\'\'?null:parseInt(this.value)':'this.value||null')+')">'+opts.map(function(o){return '<option value="'+o[0]+'"'+(String(cur==null?'':cur)===String(o[0])?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select>';};
   const days=[]; for(let i=1;i<=31;i++) days.push([i,ordinal(i)]);
-  let h=segHtml(id,'kind',m.kind,[['repeats','Repeats'],['yearly','Yearly'],['once','One time']]), rows='', note;
+  let h=segHtml(id,'kind',m.kind,[['repeats','Repeats'],['yearly','Yearly']].concat(id==='et'?[]:[['once','One time']])), rows='', note;
   if(m.kind==='repeats'){
     h+=segHtml(id,'freq',m.freq,[['paycheck','Every paycheck'],['weekly','Weekly'],['monthly','Monthly']]);
     if(m.freq==='weekly') rows+=row('Day',sel('weekday',m.weekday,['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'].map(function(d,i){return [i,d];}),true));
@@ -2061,23 +2076,22 @@ function auRenderResults(){
   el.innerHTML=h;
 }
 
+// ═══ TAB GROUPS (build 2026-12-22-MASTER) ═══
+// Four top tabs. Forecast and Extras each hold sub-tabs; setTab() still takes the leaf name, so old links keep working.
+const TAB_GROUPS={forecast:[['forecast','Forecast'],['trends','Trends'],['audit','Audit']],extras:[['xmas','🎄 Christmas'],['piggy','🐷 Piggy'],['debt','💀 Debt']]};
+const TAB_LEAVES=['periods','forecast','trends','audit','master','xmas','piggy','debt'];
+var TAB_LAST={forecast:'forecast',extras:'xmas'};
+function tabGroupOf(leaf){ return Object.keys(TAB_GROUPS).find(function(g){return TAB_GROUPS[g].some(function(x){return x[0]===leaf;});})||null; }
+function openGroup(g){ if(tabGroupOf(DC.tab)!==g){ setTab(TAB_LAST[g]); window.scrollTo(0,0); } }
 function setTab(tab) {
   _statDropdown = null;
   DC.tab=tab;
-  document.getElementById('tab-btn-periods').className='tab-btn'+(tab==='periods'?' active':'');
-  document.getElementById('tab-btn-debt').className='tab-btn'+(tab==='debt'?' active':'');
-  document.getElementById('tab-btn-piggy').className='tab-btn'+(tab==='piggy'?' active':'');
-  document.getElementById('tab-periods').style.display=tab==='periods'?'':'none';
-  document.getElementById('tab-debt').style.display=tab==='debt'?'':'none';
-  document.getElementById('tab-piggy').style.display=tab==='piggy'?'':'none';
-  document.getElementById('tab-btn-xmas').className='tab-btn'+(tab==='xmas'?' active':'');
-  document.getElementById('tab-xmas').style.display=tab==='xmas'?'':'none';
-  document.getElementById('tab-btn-trends').className='tab-btn'+(tab==='trends'?' active':'');
-  document.getElementById('tab-trends').style.display=tab==='trends'?'':'none';
-  document.getElementById('tab-btn-audit').className='tab-btn'+(tab==='audit'?' active':'');
-  document.getElementById('tab-audit').style.display=tab==='audit'?'':'none';
-  document.getElementById('tab-btn-forecast').className='tab-btn'+(tab==='forecast'?' active':'');
-  document.getElementById('tab-forecast').style.display=tab==='forecast'?'':'none';
+  const g=tabGroupOf(tab), top=g||tab; if(g) TAB_LAST[g]=tab;
+  ['periods','forecast','master','extras'].forEach(function(t){ const b=document.getElementById('tab-btn-'+t); b.className='tab-btn'+(t===top?' active':''); b.setAttribute('aria-current',t===top?'page':'false'); });
+  TAB_LEAVES.forEach(function(t){ document.getElementById('tab-'+t).style.display=t===tab?'':'none'; });
+  const sub=document.getElementById('sub-bar'); sub.style.display=g?'':'none';
+  if(g) sub.innerHTML='<div class="seg" role="group">'+TAB_GROUPS[g].map(function(x){return '<button class="seg-b'+(x[0]===tab?' on':'')+'" aria-pressed="'+(x[0]===tab)+'" onclick="setTab(\''+x[0]+'\')">'+x[1]+'</button>';}).join('')+'</div>';
+  if(tab==='master') renderMaster();
   if(tab==='forecast') renderForecast();
   if(tab==='audit') renderAudit();
   if(tab==='trends'){ TR.page=0; renderTrends(); }
@@ -2086,7 +2100,40 @@ function setTab(tab) {
   if(tab==='piggy') renderPiggy();
 }
 
-function render() { renderHeader(); renderTimeline(); renderPeriods(); renderDigest(); if(S.ui_manage) renderModal(); if(DC.tab==='trends') renderTrends(); if(DC.tab==='audit') auRenderResults(); if(DC.tab==='forecast') renderForecast(); }
+// ═══ MASTER: every bill that repeats or comes back yearly ═══
+function tplPerYear(t){ const a=t.amount||0; return isYearlyRec(t.recurrence)?a:t.recurrence==='weekly'?a*52:t.day==null?a*(periodLen()===7?52:26):a*12; }
+function renderMaster(){
+  const el=document.getElementById('tab-master'); if(!el) return;
+  const ai=Math.max(0,S.periods.findIndex(function(p){return p.active;})), today=isoLocal(new Date()), next={};
+  S.periods.forEach(function(p,i){ if(i<ai)return; p.bills.forEach(function(b){ if(b.templateId&&b.status!=='cleared'&&!next[b.templateId])next[b.templateId]={b:b,p:p}; }); });
+  const all=(S.templates||[]).map(function(t,i){return {t:t,i:i,next:next[t.id]};}).filter(function(x){return x.t.recurrence!=='one-off';});
+  const over=function(x){return !!x.t.end&&x.t.end<today;};
+  const live=all.filter(function(x){return !over(x)&&x.next;}), off=all.filter(function(x){return !over(x)&&!x.next;}), ended=all.filter(over);
+  const yr=function(l){return l.reduce(function(s,x){return s+tplPerYear(x.t);},0);};
+  const isY=function(x){return isYearlyRec(x.t.recurrence);}, isW=function(x){return x.t.recurrence==='weekly';}, isP=function(x){return !isY(x)&&!isW(x)&&x.t.day==null;};
+  const by=function(f){return function(a,b){return f(a.t)-f(b.t);};};
+  const row=function(x){
+    const t=x.t, bits=[];
+    if(isY(x)) bits.push((t.month!=null?MONTHS_LONG[t.month].slice(0,3)+' ':'')+(t.day||1)); else if(isW(x)) bits.push(WEEKDAY_NAMES[t.weekday||0]); else if(t.day!=null) bits.push(ordinal(t.day));
+    if(t.autopay) bits.push('Autopay'); if(t.payMethod) bits.push('via '+t.payMethod); if(t.end) bits.push('ends '+endLabel(t.end));
+    const drift=x.next&&!isY(x)&&Math.round(x.next.b.amount)!==Math.round(t.amount||0)?'Next one is '+fmtD(x.next.b.amount)+' ('+fmtDs(x.next.p.startDate)+' period)':'';
+    return '<button class="ms-row" onclick="editTemplate('+x.i+')"><span class="nm">'+billIconHtml(billIconKey(t))+esc(t.name)+(bits.length?'<small>'+esc(bits.join(' · '))+'</small>':'')+(drift?'<small class="warn">'+drift+'</small>':'')+'</span><span class="v">'+fmtD(t.amount||0)+(isY(x)?'':'<small>'+fmtD(tplPerYear(t))+' a year</small>')+'</span><span class="ch" aria-hidden="true">›</span></button>';
+  };
+  const group=function(title,list,note,cls){ if(!list.length)return ''; return '<section class="ms-group"><div class="ms-h"><span>'+title+'</span><span>'+(cls==='off'?list.length:fmtD(yr(list)/12)+' a month')+'</span></div>'+(note?'<div class="fc-note ms-n">'+note+'</div>':'')+'<div class="ms-list'+(cls?' '+cls:'')+'">'+list.map(row).join('')+'</div></section>'; };
+  const Y=yr(live);
+  el.innerHTML='<div class="ms-top"><div class="fc-title">Repeating bills</div><button class="btn primary" onclick="editTemplate(-1)">＋ Add bill</button></div>'+
+    '<div class="fc-card ms-sum"><div><b>'+fmtD(Y/12)+'</b><span>a month on average</span></div><div><b>'+fmtD(Y)+'</b><span>a year</span></div><div><b>'+live.length+'</b><span>bills</span></div></div>'+
+    '<div class="fc-note ms-n">If a bill is on this list, it keeps coming until you stop it or give it an end. If it isn\'t, it won\'t come back. Tap one to change it.</div>'+
+    group('Not in any pay period',off,'These are on your list, but no upcoming pay period has them. Stop them, or tap and save a new schedule to put them back.','off')+
+    group('Every paycheck',live.filter(isP).sort(by(function(t){return -(t.amount||0);})))+
+    group('Weekly',live.filter(isW).sort(by(function(t){return t.weekday||0;})))+
+    group('Monthly',live.filter(function(x){return !isY(x)&&!isW(x)&&!isP(x);}).sort(by(function(t){return t.day*1e6-(t.amount||0);})))+
+    group('Yearly',live.filter(isY).sort(by(function(t){return (t.month||0)*100+(t.day||1);})))+
+    group('Ended',ended,'','off')+
+    (all.length?'':'<div class="fc-card fc-note">No repeating bills yet. Add one here, or choose Repeats when you add a bill to a pay period.</div>');
+}
+
+function render() { renderHeader(); renderTimeline(); renderPeriods(); renderDigest(); if(S.ui_manage) renderModal(); if(DC.tab==='trends') renderTrends(); if(DC.tab==='audit') auRenderResults(); if(DC.tab==='forecast') renderForecast(); if(DC.tab==='master') renderMaster(); }
 function renderDigest(){
   var el=document.getElementById('digest-banner'); if(!el) return;
   if(S.ui_digestDismissed){ el.innerHTML=''; return; }
@@ -3220,73 +3267,11 @@ function delIncomeSource(i) {
 function openManage(){S.ui_manage=true;render();renderModal();}
 function closeManage(){S.ui_manage=false;document.getElementById('modal-root').innerHTML='';render();}
 function renderModal(){
-  const recIcons = {recurring:'🔁','one-off':'1️⃣',holiday:'🎄',annual:'📅',weekly:'⏱️'};
-  const recLabels = {recurring:'Repeats','one-off':'One time',holiday:'Yearly (holidays)',annual:'Yearly',weekly:'Repeats weekly'};
-
-  // Group templates by recurrence type
-  const grouped = {};
-  (S.templates||[]).forEach(function(t,i){
-    const rec = t.recurrence||'recurring';
-    if(!grouped[rec])grouped[rec]=[];
-    grouped[rec].push({t:t, idx:i});
-  });
-  const groupOrder = ['recurring','weekly','annual','holiday','one-off'];
-
-  // Summary stats
-  const totalPerPeriod = S.templates.reduce(function(s,t){
-    const rec=t.recurrence||'recurring';
-    if(rec==='one-off')return s;
-    const a=t.amount||0;
-    if(rec==='annual'||rec==='holiday')return s+a/12;
-    if(rec==='weekly')return s+a*52/12;
-    return s+(t.day==null?a*365/periodLen()/12:a); // every paycheck vs. monthly
-  },0);
-  const apCount = S.templates.filter(t=>t.autopay).length;
-
-  // Build bill cards
-  let billCards = '';
-  groupOrder.forEach(function(rec){
-    const items = grouped[rec];
-    if(!items||!items.length)return;
-    billCards += '<div style="margin-bottom:14px;">'+
-      '<div style="font-size:11px;font-weight:700;color:var(--text-dim);letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px;display:flex;align-items:center;gap:6px;">'+
-        '<span>'+recIcons[rec]+'</span> <span>'+(recLabels[rec]||rec)+'</span>'+
-        '<span style="font-weight:400;opacity:.6;">('+items.length+')</span>'+
-      '</div>';
-    items.forEach(function(entry){
-      const t=entry.t, idx=entry.idx;
-      billCards += '<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--border2);border-radius:8px;margin-bottom:5px;background:var(--bg2);" onclick="navToBill(\''+esc(t.name)+'\',\''+t.id+'\')" title="Jump to this bill in your tracker">'+
-        '<div style="flex:1;min-width:0;">'+
-          '<div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+esc(t.name)+'</div>'+
-          '<div style="font-size:11px;color:var(--text-dim);margin-top:1px;">'+
-            schedLabel(t)+
-            (t.autopay?' · <span style="color:var(--amber);">⚡ AP</span>':'')+
-            (t.url?' · <a href="'+esc(t.url)+'" target="_blank" style="color:var(--accent);text-decoration:none;" onclick="event.stopPropagation();">🔗</a>':'')+
-            ''+
-          '</div>'+
-        '</div>'+
-        '<div style="font-size:14px;font-weight:700;color:var(--red);white-space:nowrap;">'+fmtD(t.amount)+'</div>'+
-        '<button class="act-btn del" onclick="event.stopPropagation();delTpl('+idx+')" title="Remove">🗑️</button>'+
-      '</div>';
-    });
-    billCards += '</div>';
-  });
-
   document.getElementById('modal-root').innerHTML=
     '<div class="modal-backdrop" onclick="if(event.target===this)closeManage()">'+
       '<div class="modal">'+
         '<h2>⚙ Settings</h2>'+
-        '<div style="font-size:12px;font-weight:600;color:var(--text-mid);letter-spacing:.08em;text-transform:uppercase;margin-bottom:4px;">Your Repeating Bills</div>'+
-        '<div style="font-size:12px;color:var(--text-dim);margin-bottom:6px;">Everything that repeats or comes around yearly. Tap any bill to jump to it in your tracker, where you can edit it.</div>'+
-        '<div style="display:flex;gap:12px;margin-bottom:14px;padding:10px 12px;border:1px solid var(--border2);border-radius:8px;background:var(--bg2);">'+
-          '<div style="flex:1;text-align:center;"><div style="font-size:18px;font-weight:800;color:var(--red);">'+fmtD(totalPerPeriod)+'</div><div style="font-size:10px;color:var(--text-dim);text-transform:uppercase;">avg per month</div></div>'+
-          '<div style="width:1px;background:var(--border);"></div>'+
-          '<div style="flex:1;text-align:center;"><div style="font-size:18px;font-weight:800;">'+S.templates.length+'</div><div style="font-size:10px;color:var(--text-dim);text-transform:uppercase;">bills</div></div>'+
-          '<div style="width:1px;background:var(--border);"></div>'+
-          '<div style="flex:1;text-align:center;"><div style="font-size:18px;font-weight:800;color:var(--amber);">'+apCount+'</div><div style="font-size:10px;color:var(--text-dim);text-transform:uppercase;">autopay</div></div>'+
-        '</div>'+
-        billCards+
-        '<button class="btn" style="width:100%;margin-bottom:4px;" onclick="editTemplate(-1)">＋ Add repeating or yearly bill</button>'+
+        '<button class="btn" style="width:100%;min-height:44px;" onclick="closeManage();setTab(\'master\');window.scrollTo(0,0)">Repeating bills are now in the Master tab ›</button>'+
 '<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">'+
           '<div style="font-size:12px;font-weight:600;color:var(--text-mid);letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px;">Your Name</div>'+
           '<div style="font-size:11px;color:var(--text-dim);margin-bottom:6px;">Shown in change history so you and your partner know who edited what.</div>'+
@@ -3319,7 +3304,7 @@ function renderModal(){
             '<button class="btn" onclick="openSyncModal()">☁ Sync settings</button>'+
             
             '<button class="btn" onclick="extendPeriods();closeManage();" title="Append another year of periods to the end">＋ Extend 1 year</button>'+
-            '<button class="btn" onclick="openTrends()">📈 Trends</button>'+
+            '<button class="btn" onclick="closeManage();setTab(\'trends\')">📈 Trends</button>'+
             '<button class="btn" onclick="checkForUpdate(true)">🔄 Check for updates</button>'+
           '</div>'+
           '<div style="font-size:10px;color:var(--text-dim);margin-top:8px;">'+S.periods.length+' periods · '+(periodLen()===7?'weekly':'bi-weekly')+' · through '+(S.periods.length?new Date(S.periods[S.periods.length-1].endDate+'T00:00:00').toLocaleDateString('en-US',{month:'short',year:'numeric'}):'—')+' · build '+HEATH_BUILD+'</div>'+
@@ -3351,17 +3336,18 @@ function delTpl(i){
   const n=S.periods.reduce((c,p,pi)=>c+(pi>ai?p.bills.filter(b=>b.templateId===t.id&&b.status!=='cleared').length:0),0);
   if(!confirm('Stop "'+t.name+'"?'+(n?' This removes its '+n+' upcoming cop'+(n===1?'y':'ies')+' after the current pay period.':'')))return;
   S.periods.forEach((p,pi)=>{if(pi>ai)p.bills=p.bills.filter(b=>b.templateId!==t.id||b.status==='cleared');});
-  S.templates.splice(i,1);persist();render();renderModal();
+  S.templates.splice(i,1);persist();closeModal();render();
 }
 
+function findUpcoming(tid){ const ai=S.periods.findIndex(p=>p.active), p=S.periods.find((x,i)=>i>=ai&&x.bills.some(b=>b.templateId===tid&&b.status!=='cleared')); return p?p.id:''; }
 function editTemplate(i) {
   const isNew = i === -1;
   const t = isNew ? {name:'',amount:0,day:1,recurrence:'recurring',autopay:false,url:'',weekday:null,month:null} : S.templates[i];
   if (!t) return;
   const rec = t.recurrence||'recurring';
   document.getElementById('modal-root').innerHTML=
-    '<div class="modal-backdrop" onclick="if(event.target===this){renderModal();}">'+
-      '<div class="modal sm"><h2>'+(isNew?'＋ Add Recurring Bill':'Edit Bill Template')+'</h2>'+
+    '<div class="modal-backdrop" onclick="if(event.target===this)closeModal()">'+
+      '<div class="modal sm"><h2>'+(isNew?'Add repeating bill':'Edit repeating bill')+'</h2>'+
         
         '<span class="m-lbl">Bill name</span>'+
         '<input class="m-input" id="et-name" value="'+esc(t.name)+'" placeholder="e.g. Rent">'+
@@ -3379,13 +3365,15 @@ function editTemplate(i) {
         '<input class="m-input" id="et-url" value="'+esc(t.url||'')+'" placeholder="https://pay.example.com">'+
         '<span class="m-lbl" style="margin-top:8px;">Type</span>'+
         iconPickerHtml('et-icon',t.icon||'')+
+        (isNew?'':'<div class="fc-note">Changes start with the next pay period. '+(findUpcoming(t.id)?'<a href="#" style="color:var(--green);" onclick="event.preventDefault();closeModal();jumpToPeriod(null,\''+findUpcoming(t.id)+'\')">See the next one</a>':'')+'</div>')+
         '<div class="m-actions">'+
-          '<button class="btn" onclick="renderModal()">Cancel</button>'+
+          (isNew?'':'<button class="btn danger" onclick="delTpl('+i+')">Stop this bill</button><div style="flex:1;"></div>')+
+          '<button class="btn" onclick="closeModal()">Cancel</button>'+
           '<button class="btn primary" data-i="'+i+'" onclick="saveTemplate(parseInt(this.dataset.i))">Save</button>'+
         '</div>'+
       '</div>'+
     '</div>';
-  setTimeout(function(){var el=document.getElementById(isNew?'et-name':'et-amount');if(el){el.focus();if(!isNew)el.select();}},50);
+  if(isNew)setTimeout(function(){var el=document.getElementById('et-name');if(el)el.focus();},50);
 }
 
 function saveTemplate(i) {
@@ -3396,6 +3384,7 @@ function saveTemplate(i) {
   if(m.kind==='once'){alert('One-time bills are added inside a pay period. Pick Repeats or Yearly here.');return;}
   const tpl=isNew?{id:uid(),active:true,category:m.kind==='yearly'?'annual':'fixed'}:S.templates[i];
   if(!tpl)return;
+  const oldAmt=tpl.amount;
   const schedChanged=isNew||schedKey(m)!==m.orig;
   tpl.name=name;tpl.amount=amt;tpl.autopay=!!document.getElementById('et-autopay')?.checked;
   tpl.url=(document.getElementById('et-url')?.value||'').trim();tpl.icon=(document.getElementById('et-icon')?.value)||'';
@@ -3404,11 +3393,11 @@ function saveTemplate(i) {
   const ai=S.periods.findIndex(p=>p.active);
   if(!isNew)S.periods.forEach(function(p,pi){ if(pi>ai)p.bills.forEach(function(b){
     if(b.templateId!==tpl.id||b.status==='cleared')return;
-    b.name=tpl.name;if(!b.verified)b.amount=tpl.amount;b.autopay=tpl.autopay;b.url=tpl.url;b.icon=tpl.icon;
+    b.name=tpl.name;if(tpl.amount!==oldAmt&&!b.verified&&b.amount===oldAmt)b.amount=tpl.amount; /* keep amounts set by hand */ b.autopay=tpl.autopay;b.url=tpl.url;b.icon=tpl.icon;
     if(tpl.autopay&&b.status==='upcoming')b.status='pending';
   });});
-  if(schedChanged)placeSeries(tpl,ai+1);
-  persist();renderModal();render();
+  if(schedChanged||!S.periods.some((p,pi)=>pi>=ai&&p.bills.some(b=>b.templateId===tpl.id))){ delete tpl.start; placeSeries(tpl,isYearlyRec(tpl.recurrence)?ai:ai+1); dropPaidYearRepeats(tpl); }
+  persist();closeModal();render();
 }
 function rebuildFuture(){
   if(!confirm('Rebuild future periods from your bill templates? One-off bills are kept.'))return;
@@ -4921,7 +4910,7 @@ dcPersist=function(){_origDcPersist();syncQueuePush();};
 window.addEventListener('beforeunload',function(){if(SYNC.debounce){clearTimeout(SYNC.debounce);syncPushNow();}});
 
 // ═══ SELF-UPDATE CHECK ═══
-var HEATH_BUILD="2026-12-22-IGNORE";
+var HEATH_BUILD="2026-12-22-MASTER";
 function checkForUpdate(manual){
   try{
     fetch(location.pathname+'?u='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(txt){
