@@ -52,7 +52,13 @@ body{background:var(--bg);color:var(--text);font-family:var(--mono);font-size:15
 /* Tabs */
 .tab-bar{display:flex;gap:2px;margin-bottom:16px;border-bottom:1px solid var(--border);position:sticky;top:var(--hdr-h,0px);z-index:90;background:var(--bg);}
 /* frozen tabs (build 2026-12-05-STICKYTABS): jump targets land below header + tabs */
-.period{scroll-margin-top:calc(var(--hdr-h,0px) + 56px);}
+.period{scroll-margin-top:calc(var(--hdr-h,0px) + var(--tab-h,44px) + 56px);}
+.yr-group{scroll-margin-top:calc(var(--hdr-h,0px) + var(--tab-h,44px));}
+.yr-bar{position:sticky;top:calc(var(--hdr-h,0px) + var(--tab-h,44px));z-index:80;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 2px 8px;background:var(--bg);}
+.yr-now{font-size:22px;font-weight:700;letter-spacing:-.01em;color:var(--text);}
+.yr-seg{display:inline-flex;padding:2px;border-radius:9px;background:var(--surface2);}
+.yr-chip{border:0;background:transparent;color:var(--text-mid);font:inherit;font-size:13px;font-weight:600;padding:7px 12px;border-radius:7px;cursor:pointer;}
+.yr-chip.on{background:var(--border2);color:var(--text);}
 .tab-btn{font-family:var(--mono);font-size:13px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;padding:8px 14px;background:none;border:none;border-bottom:2px solid transparent;color:var(--text-dim);cursor:pointer;transition:all .15s;}
 .tab-btn.active{color:var(--green);border-bottom-color:var(--green);}
 .tab-btn:hover:not(.active){color:var(--text-mid);}
@@ -276,7 +282,7 @@ body.theme-mint { --bg:#eef7f0; --surface:#ffffff; --surface2:#dfeee3; --border:
 <script>
 // Frozen tab row: keep --hdr-h equal to the sticky header's live height so the tabs sit right under it.
 (function(){
-  function setH(){ var h=document.querySelector('.hdr'); if(h) document.documentElement.style.setProperty('--hdr-h',h.offsetHeight+'px'); }
+  function setH(){ var h=document.querySelector('.hdr'); if(h) document.documentElement.style.setProperty('--hdr-h',h.offsetHeight+'px'); var t=document.querySelector('.tab-bar'); if(t&&t.offsetHeight) document.documentElement.style.setProperty('--tab-h',t.offsetHeight+'px'); }
   window.addEventListener('resize',setH); window.addEventListener('load',setH);
   document.addEventListener('DOMContentLoaded',function(){ setH(); var h=document.querySelector('.hdr'); if(h&&window.ResizeObserver) new ResizeObserver(setH).observe(h); });
 })();
@@ -399,7 +405,17 @@ function sdHover(el, over) {
   var isNeg = el.dataset.neg === '1';
   el.style.background = over ? (isNeg ? 'rgba(127,29,29,.5)' : 'var(--surface2)') : el.dataset.bg;
 }
-function fmtDs(s) { const d=new Date(s+'T00:00:00'); return d.toLocaleDateString('en-US',{month:'short',day:'numeric'}); }
+// Dates outside the current calendar year carry a short year (Mar 12 ’28) so far-out periods are never ambiguous. (build 2026-12-22-YEARS)
+function fmtDs(s) { const d=new Date(s+'T00:00:00'); const t=d.toLocaleDateString('en-US',{month:'short',day:'numeric'}); return d.getFullYear()===new Date().getFullYear()?t:t+' ’'+String(d.getFullYear()).slice(2); }
+// Pay period label with the full year: "Jan 1 – 14, 2027" / "Dec 31, 2027 – Jan 13, 2028"
+function fmtPeriodRange(p) {
+  const a=new Date(p.startDate+'T00:00:00'), b=new Date(p.endDate+'T00:00:00'), md={month:'short',day:'numeric'};
+  const A=a.toLocaleDateString('en-US',md), B=b.toLocaleDateString('en-US',md), ya=a.getFullYear(), yb=b.getFullYear();
+  if(ya!==yb) return A+', '+ya+' – '+B+', '+yb;
+  return A+' – '+(a.getMonth()===b.getMonth()?b.getDate():B)+', '+yb;
+}
+function periodYear(p) { return p.endDate.slice(0,4); }
+function jumpToYear(y) { const el=document.getElementById('yr-'+y); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }
 function parseDollars(s) { const v=parseFloat(String(s||'').replace(/[^0-9.-]/g,'')); return isNaN(v)?0:v; }
 function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function addDays(d,n){const r=new Date(d);r.setDate(r.getDate()+n);return r;}
@@ -2072,7 +2088,7 @@ function renderPeriods() {
     pastToggle='<div onclick="S.ui_showPast=!S.ui_showPast;render()" style="cursor:pointer;padding:8px 14px;margin-bottom:10px;border:1px dashed var(--border2);border-radius:6px;font-size:12px;color:var(--text-dim);text-align:center;">'+
       (S.ui_showPast?'▾ Hide ':'▸ Show ')+pastCount+' past period'+(pastCount!==1?'s':'')+'</div>';
   }
-  const html=S.periods.map(function(p,i){
+  const cards=S.periods.map(function(p,i){
     if(!S.ui_showPast&&activeIdx>-1&&i<activeIdx)return ''; // past periods collapsed away
     const isActive=p.active, isFuture=i>activeIdx, isOpen=p.open;
     const startBal=bals[i]!==null?bals[i].start:null;
@@ -2089,7 +2105,7 @@ function renderPeriods() {
       '<div class="period-hdr" onclick="togglePeriod(\''+p.id+'\')" >'+
         (isActive?'<div class="period-badge">CURRENT</div>':'')+
         (hasVac?'<div style="font-size:12px;color:#4ade80;">✈ trip</div>':'')+
-        '<div class="period-dates">'+fmtDs(p.startDate)+' – '+fmtDs(p.endDate)+'</div>'+
+        '<div class="period-dates">'+fmtPeriodRange(p)+'</div>'+
         '<div class="period-income">+'+fmtD(p.income)+(hasAddl?' <span style="color:var(--amber);font-size:12px;" title="Includes additional income">✦</span>':'')+'</div>'+
         (endBal!==null?
       (isNeg
@@ -2102,6 +2118,14 @@ function renderPeriods() {
         '<div class="period-toggle">▾</div>'+
       '</div>'+
       (isOpen?renderPeriodBody(p,i,startBal):'')+'</div>';
+  });
+  // Group by year under a pinned year bar; tap a year to jump to it
+  const groups=[];
+  cards.forEach(function(c,i){ if(!c)return; const y=periodYear(S.periods[i]); let g=groups[groups.length-1]; if(!g||g.y!==y){g={y:y,h:''};groups.push(g);} g.h+=c; });
+  const html=groups.map(function(g){
+    return '<section class="yr-group" id="yr-'+g.y+'"><div class="yr-bar"><span class="yr-now">'+g.y+'</span><span class="yr-seg">'+
+      groups.map(function(o){return '<button class="yr-chip'+(o.y===g.y?' on':'')+'" onclick="jumpToYear(\''+o.y+'\')" aria-label="Go to '+o.y+'">'+o.y+'</button>';}).join('')+
+      '</span></div>'+g.h+'</section>';
   }).join('');
   document.getElementById('tab-periods').innerHTML=pastToggle+html;
 }
@@ -4797,7 +4821,7 @@ dcPersist=function(){_origDcPersist();syncQueuePush();};
 window.addEventListener('beforeunload',function(){if(SYNC.debounce){clearTimeout(SYNC.debounce);syncPushNow();}});
 
 // ═══ SELF-UPDATE CHECK ═══
-var HEATH_BUILD="2026-12-13-XMASFILTER";
+var HEATH_BUILD="2026-12-22-YEARS";
 function checkForUpdate(manual){
   try{
     fetch(location.pathname+'?u='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(txt){
