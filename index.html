@@ -1336,6 +1336,13 @@ function placeSeries(t,from){
   });
   return n;
 }
+// Moving a yearly bill to a new date re-places it across every open period, so it can move earlier as well as later —
+// but a year that is already paid must not get a second copy.
+function dropPaidYearRepeats(t){
+  if(!isYearlyRec(t.recurrence)) return;
+  const paid={}; S.periods.forEach(function(p){p.bills.forEach(function(b){if(b.templateId===t.id&&b.status==='cleared')paid[b.forYear||+p.endDate.slice(0,4)]=1;});});
+  S.periods.forEach(function(p){p.bills=p.bills.filter(function(b){return b.templateId!==t.id||b.status==='cleared'||!paid[b.forYear];});});
+}
 function firstSeriesPeriod(t,from){ return S.periods.find(function(p,i){return i>=from&&seriesDates(t,p.startDate,p.endDate).length;})||null; }
 function tplFromBill(b,p){
   return {id:b.templateId||uid(),name:b.name,amount:b.amount,day:b.day==null?null:b.day,weekday:b.weekday==null?null:b.weekday,month:null,recurrence:b.recurrence||'recurring',category:b.category||'fixed',tag:b.tag||'',autopay:!!b.autopay,url:b.url||'',icon:b.icon||'',payMethod:b.payMethod||'',active:true,start:p.startDate};
@@ -2828,7 +2835,7 @@ function rippleApplyAll(){
           else if(!r.ap&&fb.status==='pending')fb.status='upcoming';
         });
       });
-      if(r.sched){ schedInto(t,r.sched); delete t.start; placeSeries(t,pi); if(!p.bills.some(x=>x.templateId===t.id)&&!t.end)schedLandedNote(t,r.pid,pi); }
+      if(r.sched){ schedInto(t,r.sched); delete t.start; placeSeries(t,isYearlyRec(t.recurrence)?0:pi); dropPaidYearRepeats(t); if(!p.bills.some(x=>x.templateId===t.id)&&!t.end)schedLandedNote(t,r.pid,isYearlyRec(t.recurrence)?Math.max(0,S.periods.findIndex(x=>x.active)):pi); }
     }
     stampHistory(b,'edited');
   }
