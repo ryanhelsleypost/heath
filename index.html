@@ -345,7 +345,7 @@ html.wide #timeline-strip-wrap{width:calc(100% + 56px);margin:12px -28px -12px;}
 html.wide .bal-wrap{margin:0;} html.wide .bal-side{flex-direction:row;gap:24px;margin-left:16px;padding-left:20px;}
 html.wide .hdr-stats{flex:1;margin:0;gap:14px 26px;} html.wide .hdr-actions{padding:0;} html.wide .hdr-actions .btn{min-height:36px;white-space:nowrap;}
 html.wide .stat-lbl{font-size:12px;letter-spacing:.04em;white-space:nowrap;} html.wide .stat-val,html.wide .bal-side .stat-val{font-size:16px;white-space:nowrap;}
-html.wide .main-wrap{max-width:1640px;padding:20px 28px 60px;}
+html.wide .main-wrap{max-width:1880px;padding:20px 28px 60px;}
 /* pay periods: list on the left, the chosen one on the right */
 html.wide #tab-periods{display:grid;grid-template-columns:minmax(300px,360px) minmax(0,1fr);gap:24px;align-items:start;}
 html.wide .pp-list{position:sticky;top:calc(var(--hdr-h,0px) + 16px);max-height:calc(100vh - var(--hdr-h,0px) - 32px);overflow-y:auto;padding-right:6px;scrollbar-width:thin;scrollbar-color:var(--border2) transparent;}
@@ -359,6 +359,8 @@ html.wide .pp-detail{container-type:inline-size;}
 @media(max-width:1599px){html.wide .hdr-top{flex-wrap:wrap;gap:10px 28px;justify-content:space-between;} html.wide .hdr-stats{order:3;flex:1 0 100%;flex-wrap:nowrap;overflow-x:auto;gap:28px;scrollbar-width:none;}}
 html.wide .pp-detail .period{opacity:1;filter:none;scroll-margin-top:calc(var(--hdr-h,0px) + 16px);border-radius:12px;margin:0;}
 html.wide .pp-detail .period-hdr{cursor:default;padding:14px 18px;} html.wide .pp-detail .period-toggle{display:none;}
+html.wide .pp-detail .period{overflow:clip;} html.wide .pp-detail .period+.period{margin-top:24px;}
+html.wide .pp-detail .period-hdr{position:sticky;top:var(--hdr-h,0px);z-index:20;} .pl-row.vis:not(.on){border-color:var(--text-dim);} html.wide .yr-shut{margin-bottom:6px;}
 html.wide .period-dates{font-size:18px;} html.wide .period-income,html.wide .period-end{font-size:16px;} html.wide .period-badge{font-size:12px;letter-spacing:.04em;}
 html.wide .bill-row{padding:9px 18px;gap:12px;min-height:48px;} html.wide .bill-name,html.wide .bill-amt{font-size:16px;} html.wide .bill-day{font-size:14px;width:26px;} html.wide .bill-amt{min-width:84px;}
 html.wide .status-btn{width:28px;height:28px;font-size:14px;} html.wide .tg{font-size:12.5px;padding:2px 9px;border-radius:11px;} html.wide .act-btn{font-size:16px;}
@@ -2773,10 +2775,10 @@ function renderHeader() {
   }
 }
 
-function periodListRow(p,i,bals,past,on){
+function periodListRow(p,i,bals,past,on,vis){
   const e=bals[i]?bals[i].end:null, inc=e==null?0:Math.round(e-bals[i].start), cls=e==null?'':e<0?' neg':e<500?' tight':'';
   const a=new Date(p.startDate+'T00:00:00'), b=new Date(p.endDate+'T00:00:00'), md={month:'short',day:'numeric'};
-  return '<button class="pl-row'+(on?' on':'')+(past?' past':'')+'" id="pr-'+p.id+'"'+(on?' aria-current="true"':'')+' onclick="togglePeriod(\''+p.id+'\')"><span class="d">'+a.toLocaleDateString('en-US',md)+' – '+(a.getMonth()===b.getMonth()?b.getDate():b.toLocaleDateString('en-US',md))+'<small>'+(p.active?'Current · ':'')+(e==null?'Closed':(inc<0?'down ':'up ')+fmtD(Math.abs(inc)))+(p.bills.some(function(x){return x.tag==='vacation';})?' · ✈ trip':'')+'</small></span>'+(e==null?'':'<span class="e'+cls+'">'+(e<0?'−':'')+fmtD(e)+(e<500?'<small>'+(e<0?'below $0':'low')+'</small>':'')+'</span>')+'</button>';
+  return '<button class="pl-row'+(on?' on':'')+(vis?' vis':'')+(past?' past':'')+'" id="pr-'+p.id+'"'+(on?' aria-current="true"':'')+' onclick="pickPeriod(\''+p.id+'\')"><span class="d">'+a.toLocaleDateString('en-US',md)+' – '+(a.getMonth()===b.getMonth()?b.getDate():b.toLocaleDateString('en-US',md))+'<small>'+(p.active?'Current · ':'')+(e==null?'Closed':(inc<0?'down ':'up ')+fmtD(Math.abs(inc)))+(p.bills.some(function(x){return x.tag==='vacation';})?' · ✈ trip':'')+'</small></span>'+(e==null?'':'<span class="e'+cls+'">'+(e<0?'−':'')+fmtD(e)+(e<500?'<small>'+(e<0?'below $0':'low')+'</small>':'')+'</span>')+'</button>';
 }
 function selPeriod(){ return S.periods.find(function(p){return p.id===WSEL;})||S.periods.find(function(p){return p.active;})||S.periods[0]||{}; }
 function renderPeriods() {
@@ -2788,9 +2790,9 @@ function renderPeriods() {
     pastToggle='<div onclick="S.ui_showPast=!S.ui_showPast;render()" style="cursor:pointer;padding:8px 14px;margin-bottom:10px;border:1px dashed var(--border2);border-radius:6px;font-size:12px;color:var(--text-dim);text-align:center;">'+
       (S.ui_showPast?'▾ Hide ':'▸ Show ')+pastCount+' past period'+(pastCount!==1?'s':'')+'</div>';
   }
-  const sel=WIDE?selPeriod().id:null; let detail='';
+  const shown=WIDE?shownPeriods():[]; let detail='';
   const cards=S.periods.map(function(p,i){
-    const chosen=WIDE&&p.id===sel;
+    const chosen=shown.indexOf(p.id)>=0;
     if(!chosen&&!S.ui_showPast&&activeIdx>-1&&i<activeIdx)return ''; // past periods collapsed away
     const isActive=p.active, isFuture=i>activeIdx, isOpen=WIDE||p.open;
     const startBal=bals[i]!==null?bals[i].start:null;
@@ -2822,15 +2824,15 @@ function renderPeriods() {
       '</div>'+
       (isOpen?renderPeriodBody(p,i,startBal):'')+'</div>';
     if(!WIDE) return card;
-    detail=card; return periodListRow(p,i,bals,isPast,true);
+    detail+=card; return periodListRow(p,i,bals,isPast,p.id===shown[0],true);
   });
   // Group by year under a pinned year bar; tap a year to jump to it
   const groups=[];
-  cards.forEach(function(c,i){ if(!c)return; const y=periodYear(S.periods[i]); let g=groups[groups.length-1]; if(!g||g.y!==y){g={y:y,h:'',n:0};groups.push(g);} g.h+=c; g.n++; g.last=i; });
+  cards.forEach(function(c,i){ if(!c)return; const y=periodYear(S.periods[i]); let g=groups[groups.length-1]; if(!g||g.y!==y){g={y:y,h:'',n:0,v:''};groups.push(g);} g.h+=c; if(shown.indexOf(S.periods[i].id)>=0) g.v+=c; g.n++; g.last=i; });
   const html=groups.map(function(g){
     if(!isYearOpen(g.y)){
       const e=bals[g.last]?bals[g.last].end:null;
-      return '<section class="yr-group" id="yr-'+g.y+'"><button class="yr-shut" aria-expanded="false" onclick="toggleYear(\''+g.y+'\')"><span class="yr-now">'+g.y+'</span><span class="yr-info">'+g.n+' pay period'+(g.n===1?'':'s')+(e==null?'':'<small>ends at '+(e<0?'−':'')+fmtD(e)+'</small>')+'</span><span class="yr-chev" aria-hidden="true">›</span></button></section>';
+      return '<section class="yr-group" id="yr-'+g.y+'"><button class="yr-shut" aria-expanded="false" onclick="toggleYear(\''+g.y+'\')"><span class="yr-now">'+g.y+'</span><span class="yr-info">'+g.n+' pay period'+(g.n===1?'':'s')+(e==null?'':'<small>ends at '+(e<0?'−':'')+fmtD(e)+'</small>')+'</span><span class="yr-chev" aria-hidden="true">›</span></button>'+g.v+'</section>';
     }
     return '<section class="yr-group" id="yr-'+g.y+'"><div class="yr-bar"><button class="yr-now yr-tog" aria-expanded="true" title="Collapse '+g.y+'" onclick="toggleYear(\''+g.y+'\')">'+g.y+'<span class="yr-chev open" aria-hidden="true">›</span></button><span class="yr-seg">'+
       groups.map(function(o){return '<button class="yr-chip'+(o.y===g.y?' on':'')+'" onclick="jumpToYear(\''+o.y+'\')" aria-label="Go to '+o.y+'">'+o.y+'</button>';}).join('')+
@@ -2840,7 +2842,7 @@ function renderPeriods() {
   if(!WIDE){ root.innerHTML=pastToggle+html; return; }
   const old=root.querySelector('.pp-list'), top=old?old.scrollTop:0;
   root.innerHTML='<div class="pp-list">'+pastToggle+html+'</div><div class="pp-detail">'+detail+'</div>';
-  root.querySelector('.pp-list').scrollTop=top;
+  root.querySelector('.pp-list').scrollTop=top; markShown();
 }
 
 function isSecCollapsed(pid,k){ return !!(S.settings && S.settings.collapsed && S.settings.collapsed[pid+'|'+k]); }
@@ -3081,7 +3083,24 @@ function showBalHistory(el){
   el.parentElement.appendChild(tip);
   setTimeout(function(){tip.remove();},6000);
 }
-function togglePeriod(id){if(WIDE){ if(id!==selPeriod().id){ WSEL=id; renderPeriods(); const d=document.querySelector('.pp-detail'); if(d&&d.getBoundingClientRect().top<0) window.scrollTo({top:0}); } return; }
+// Desktop keeps WSHOW periods open side by side with the list: the chosen one (or the current one) and the ones after it
+const WSHOW=3;
+function shownPeriods(){ const i=S.periods.indexOf(selPeriod()); return i<0?[]:S.periods.slice(i,i+WSHOW).map(function(p){return p.id;}); }
+function pickPeriod(id){
+  if(shownPeriods().indexOf(id)<0){ WSEL=id; renderPeriods(); }
+  _picked=id; const el=document.getElementById('pd-'+id); if(el) el.scrollIntoView({block:'start'}); markShown();
+}
+// Highlight the list row for whichever open period is at the top of the screen
+function markShown(){
+  if(!WIDE||DC.tab!=='periods') return; const cards=[].slice.call(document.querySelectorAll('.pp-detail>.period')); if(!cards.length) return;
+  const line=document.querySelector('.hdr').offsetHeight+60, atEnd=window.innerHeight+window.scrollY>=document.documentElement.scrollHeight-2&&window.scrollY>0;
+  let c=cards[0]; cards.forEach(function(x){ if(x.getBoundingClientRect().top<=line) c=x; });
+  if(atEnd&&_picked&&cards.some(function(x){return x.id==='pd-'+_picked;})) c=document.getElementById('pd-'+_picked);
+  document.querySelectorAll('.pl-row').forEach(function(x){ const on=x.id==='pr-'+c.id.slice(3); x.classList.toggle('on',on); if(on)x.setAttribute('aria-current','true'); else x.removeAttribute('aria-current'); });
+}
+var _picked=null;
+window.addEventListener('scroll',function(){ requestAnimationFrame(markShown); },{passive:true});
+function togglePeriod(id){if(WIDE) return;
   const p=S.periods.find(pp=>pp.id===id);if(p)p.open=!p.open;render();}
 function setActivePeriod(id){WSEL=null;S.periods.forEach(p=>{p.active=p.id===id;if(p.active)p.open=true;});persist();render();}
 function stampHistory(b, action) {
@@ -5391,7 +5410,7 @@ dcPersist=function(){_origDcPersist();syncQueuePush();};
 window.addEventListener('beforeunload',function(){if(SYNC.debounce){clearTimeout(SYNC.debounce);syncPushNow();}});
 
 // ═══ SELF-UPDATE CHECK ═══
-var HEATH_BUILD="2026-12-23-DESKTOP";
+var HEATH_BUILD="2026-12-23-THREEUP";
 function checkForUpdate(manual){
   try{
     fetch(location.pathname+'?u='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(txt){
