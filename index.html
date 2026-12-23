@@ -443,7 +443,6 @@ function jumpToPeriod(ev, id) {
   // Open the target period
   const p = S.periods.find(pp => pp.id === id);
   if (p) { p.open = true; YR_OPEN[periodYear(p)] = true; }
-  persist();
 
   // Rebuild the periods list (not the full render — avoid wiping the header mid-click)
   renderPeriods();
@@ -478,10 +477,19 @@ function fmtPeriodRange(p) {
 function periodYear(p) { return p.endDate.slice(0,4); }
 // Only the year you're living in (the CURRENT pay period's year) starts open; the rest collapse to one line. Resets on reload.
 var YR_OPEN={};
+// Which pay periods are unfolded is only about this screen, right now: it isn't restored on load or taken from the other person's device.
+function resetOpenPeriods() { S.periods.forEach(function(p){ p.open=!!p.active; }); }
+function keepOpenPeriods(fn) {
+  const o={}, was=(S.periods.find(function(p){return p.active;})||{}).id; S.periods.forEach(function(p){ if(p.open)o[p.id]=1; });
+  fn();
+  S.periods.forEach(function(p){ p.open=!!o[p.id]||(!!p.active&&p.id!==was); }); // moved on to a new pay period → open it
+}
 function currentYear() { const p=S.periods.find(function(x){return x.active;})||S.periods[0]; return p?periodYear(p):''; }
 function isYearOpen(y) { return YR_OPEN[y]==null?y===currentYear():YR_OPEN[y]; }
 function toggleYear(y) {
-  const closing=isYearOpen(y); YR_OPEN[y]=!closing; renderPeriods();
+  const closing=isYearOpen(y); YR_OPEN[y]=!closing;
+  if(closing) S.periods.forEach(function(p){ if(periodYear(p)===y&&!p.active) p.open=false; });
+  renderPeriods();
   const el=document.getElementById('yr-'+y); if(closing&&el&&el.getBoundingClientRect().top<0) el.scrollIntoView({block:'start'});
 }
 function jumpToYear(y) { YR_OPEN[y]=true; renderPeriods(); const el=document.getElementById('yr-'+y); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }
@@ -1655,7 +1663,7 @@ function persist() {
 function heathUndo() {
   if(_undoStack.length<2){alert('Nothing to undo.');return;}
   _undoStack.pop();var prev=_undoStack[_undoStack.length-1];var d=JSON.parse(prev);
-  S.balance=d.balance;S.templates=d.templates||[];S.periods=d.periods||[];
+  S.balance=d.balance;S.templates=d.templates||[];keepOpenPeriods(function(){S.periods=d.periods||[];});
   S.subtitle=d.subtitle||'';S.settings=d.settings||S.settings;S.incomes=d.incomes||[];S.piggies=d.piggies||[];S.xmas=d.xmas||S.xmas;
   localStorage.setItem(STORAGE_KEY,prev);render();
 }
@@ -1671,6 +1679,7 @@ function loadStorage() {
     const r=localStorage.getItem(DC_KEY);
     if (r) { const d=JSON.parse(r); if(d.cards)DC.cards=d.cards; if(d.strategy)DC.strategy=d.strategy; if(d.extra!=null)DC.extra=d.extra; }
   } catch(e) {}
+  resetOpenPeriods();
 }
 
 // ═══ RUNNING BALANCES ═══
@@ -2645,7 +2654,7 @@ function showBalHistory(el){
   el.parentElement.appendChild(tip);
   setTimeout(function(){tip.remove();},6000);
 }
-function togglePeriod(id){const p=S.periods.find(pp=>pp.id===id);if(p)p.open=!p.open;persist();render();}
+function togglePeriod(id){const p=S.periods.find(pp=>pp.id===id);if(p)p.open=!p.open;render();}
 function setActivePeriod(id){S.periods.forEach(p=>{p.active=p.id===id;if(p.active)p.open=true;});persist();render();}
 function stampHistory(b, action) {
   if(!b._history)b._history=[];
@@ -4729,7 +4738,7 @@ function importData(){
         if(!confirm('Import "'+f.name+'"? This replaces the data currently in Heath on this device'+(SYNC.ref?' and in the cloud':'')+'.'))return;
         if(d.balance!==undefined)S.balance=d.balance;
         if(d.templates)S.templates=d.templates;
-        if(d.periods)S.periods=d.periods;
+        if(d.periods){S.periods=d.periods;resetOpenPeriods();}
         if(d.dc)DC.cards=d.dc;
         if(d.xmas)S.xmas=d.xmas;
         if(d.incomes&&d.incomes.length)S.incomes=d.incomes;
@@ -4792,7 +4801,7 @@ function syncApplyRemote(v){
   try{
     if(v.balance!==undefined)S.balance=v.balance;
     if(!keepLocalTemplates)S.templates=v.templates||[];
-    if(!keepLocalPeriods)S.periods=(v.periods||[]).map(function(p){if(!p.bills)p.bills=[];if(!p.additionalIncome)p.additionalIncome=[];if(!p.incomeEntries)p.incomeEntries=[];return p;});
+    if(!keepLocalPeriods)keepOpenPeriods(function(){S.periods=(v.periods||[]).map(function(p){if(!p.bills)p.bills=[];if(!p.additionalIncome)p.additionalIncome=[];if(!p.incomeEntries)p.incomeEntries=[];return p;});});
     DC.cards=v.dc||[];
     S.subtitle=v.subtitle||'';
     if(v.settings)S.settings=Object.assign({periodLength:14,anchorDate:null,setupComplete:false},v.settings);
@@ -4928,7 +4937,7 @@ dcPersist=function(){_origDcPersist();syncQueuePush();};
 window.addEventListener('beforeunload',function(){if(SYNC.debounce){clearTimeout(SYNC.debounce);syncPushNow();}});
 
 // ═══ SELF-UPDATE CHECK ═══
-var HEATH_BUILD="2026-12-22-YEARFOLD";
+var HEATH_BUILD="2026-12-22-FRESHOPEN";
 function checkForUpdate(manual){
   try{
     fetch(location.pathname+'?u='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(txt){
