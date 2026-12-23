@@ -111,6 +111,11 @@ body{background:var(--bg);color:var(--text);font-family:var(--mono);font-size:15
 .yr-group{scroll-margin-top:calc(var(--hdr-h,0px) + var(--tab-h,44px));}
 .yr-bar{position:sticky;top:calc(var(--hdr-h,0px) + var(--tab-h,44px));z-index:80;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 2px 8px;background:var(--bg);}
 .yr-now{font-size:22px;font-weight:700;letter-spacing:-.01em;color:var(--text);}
+.yr-tog{border:0;background:transparent;font-family:inherit;cursor:pointer;min-height:44px;padding:0 8px 0 0;}
+.yr-shut{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:8px 14px;margin:0 0 10px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text);font:inherit;text-align:left;cursor:pointer;}
+.yr-shut:active{background:var(--surface2);}
+.yr-info{flex:1;text-align:right;font-size:13px;color:var(--text-mid);} .yr-info small{display:block;font-size:12px;color:var(--text-dim);}
+.yr-chev{display:inline-block;color:var(--text-dim);font-size:20px;font-weight:400;} .yr-chev.open{transform:rotate(90deg);margin-left:8px;}
 .yr-seg{display:inline-flex;padding:2px;border-radius:9px;background:var(--surface2);}
 .yr-chip{border:0;background:transparent;color:var(--text-mid);font:inherit;font-size:13px;font-weight:600;padding:7px 12px;border-radius:7px;cursor:pointer;}
 .yr-chip.on{background:var(--border2);color:var(--text);}
@@ -437,7 +442,7 @@ function jumpToPeriod(ev, id) {
 
   // Open the target period
   const p = S.periods.find(pp => pp.id === id);
-  if (p) p.open = true;
+  if (p) { p.open = true; YR_OPEN[periodYear(p)] = true; }
   persist();
 
   // Rebuild the periods list (not the full render — avoid wiping the header mid-click)
@@ -471,7 +476,15 @@ function fmtPeriodRange(p) {
   return A+' – '+(a.getMonth()===b.getMonth()?b.getDate():B)+', '+yb;
 }
 function periodYear(p) { return p.endDate.slice(0,4); }
-function jumpToYear(y) { const el=document.getElementById('yr-'+y); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }
+// Only the year you're living in (the CURRENT pay period's year) starts open; the rest collapse to one line. Resets on reload.
+var YR_OPEN={};
+function currentYear() { const p=S.periods.find(function(x){return x.active;})||S.periods[0]; return p?periodYear(p):''; }
+function isYearOpen(y) { return YR_OPEN[y]==null?y===currentYear():YR_OPEN[y]; }
+function toggleYear(y) {
+  const closing=isYearOpen(y); YR_OPEN[y]=!closing; renderPeriods();
+  const el=document.getElementById('yr-'+y); if(closing&&el&&el.getBoundingClientRect().top<0) el.scrollIntoView({block:'start'});
+}
+function jumpToYear(y) { YR_OPEN[y]=true; renderPeriods(); const el=document.getElementById('yr-'+y); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }
 function parseDollars(s) { const v=parseFloat(String(s||'').replace(/[^0-9.-]/g,'')); return isNaN(v)?0:v; }
 function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function addDays(d,n){const r=new Date(d);r.setDate(r.getDate()+n);return r;}
@@ -2382,9 +2395,13 @@ function renderPeriods() {
   });
   // Group by year under a pinned year bar; tap a year to jump to it
   const groups=[];
-  cards.forEach(function(c,i){ if(!c)return; const y=periodYear(S.periods[i]); let g=groups[groups.length-1]; if(!g||g.y!==y){g={y:y,h:''};groups.push(g);} g.h+=c; });
+  cards.forEach(function(c,i){ if(!c)return; const y=periodYear(S.periods[i]); let g=groups[groups.length-1]; if(!g||g.y!==y){g={y:y,h:'',n:0};groups.push(g);} g.h+=c; g.n++; g.last=i; });
   const html=groups.map(function(g){
-    return '<section class="yr-group" id="yr-'+g.y+'"><div class="yr-bar"><span class="yr-now">'+g.y+'</span><span class="yr-seg">'+
+    if(!isYearOpen(g.y)){
+      const e=bals[g.last]?bals[g.last].end:null;
+      return '<section class="yr-group" id="yr-'+g.y+'"><button class="yr-shut" aria-expanded="false" onclick="toggleYear(\''+g.y+'\')"><span class="yr-now">'+g.y+'</span><span class="yr-info">'+g.n+' pay period'+(g.n===1?'':'s')+(e==null?'':'<small>ends at '+(e<0?'−':'')+fmtD(e)+'</small>')+'</span><span class="yr-chev" aria-hidden="true">›</span></button></section>';
+    }
+    return '<section class="yr-group" id="yr-'+g.y+'"><div class="yr-bar"><button class="yr-now yr-tog" aria-expanded="true" title="Collapse '+g.y+'" onclick="toggleYear(\''+g.y+'\')">'+g.y+'<span class="yr-chev open" aria-hidden="true">›</span></button><span class="yr-seg">'+
       groups.map(function(o){return '<button class="yr-chip'+(o.y===g.y?' on':'')+'" onclick="jumpToYear(\''+o.y+'\')" aria-label="Go to '+o.y+'">'+o.y+'</button>';}).join('')+
       '</span></div>'+g.h+'</section>';
   }).join('');
@@ -3323,6 +3340,7 @@ function navToBill(name, tplId) {
     if (b) { targetP = S.periods[i]; targetB = b; break; }
   }
   if (!targetP) { alert('No upcoming instance found.'); return; }
+  YR_OPEN[periodYear(targetP)] = true;
   S.periods.forEach(function(p){ p.open = p.id===targetP.id; });
   closeManage(); setTab('periods'); render();
   setTimeout(function(){
@@ -4910,7 +4928,7 @@ dcPersist=function(){_origDcPersist();syncQueuePush();};
 window.addEventListener('beforeunload',function(){if(SYNC.debounce){clearTimeout(SYNC.debounce);syncPushNow();}});
 
 // ═══ SELF-UPDATE CHECK ═══
-var HEATH_BUILD="2026-12-22-MASTER";
+var HEATH_BUILD="2026-12-22-YEARFOLD";
 function checkForUpdate(manual){
   try{
     fetch(location.pathname+'?u='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(txt){
