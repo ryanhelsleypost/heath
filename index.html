@@ -286,6 +286,15 @@ button.ver-chk.off:hover{border-color:#16a34a;color:#16a34a;}
 .dc-util{font-size:12px;padding:2px 7px;border-radius:3px;font-weight:700;}
 .dc-util.maxed{background:var(--red-dim);color:var(--red);}
 .dc-util.high{background:var(--amber-dim);color:var(--amber);}
+.dc-util.plan{background:var(--surface2);color:var(--text-mid);border:1px solid var(--border2);white-space:nowrap;}
+.dc-card-name small,.dc-val small{display:block;font-size:12px;font-weight:400;color:var(--text-dim);} .dc-val a{color:var(--green);}
+.dc-balrow{display:flex;align-items:center;justify-content:space-between;gap:12px;} .dc-balrow .dc-val{font-size:20px;font-weight:600;} .dc-balrow .btn{min-height:40px;}
+#tab-debt .dc-label{letter-spacing:.02em;text-transform:none;font-size:12.5px;} #tab-debt select.dc-input{min-height:36px;}
+.dc-payrow{display:flex;justify-content:space-between;gap:12px;width:100%;min-height:40px;align-items:center;border:0;border-top:1px solid var(--border);background:transparent;color:var(--text-mid);font:inherit;font-size:13.5px;text-align:left;cursor:pointer;padding:4px 0;}
+.dc-safe{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border);font-size:14px;} .dc-safe small{display:block;font-size:12.5px;color:var(--text-dim);margin-top:2px;} .dc-safe .btn{min-height:36px;white-space:nowrap;}
+.dl-row{display:grid;grid-template-columns:minmax(0,1fr);gap:4px 12px;border-top:1px solid var(--border);margin-top:10px;padding-top:10px;} .dl-row select{font:inherit;font-size:16px;min-height:42px;width:100%;color:var(--text);background:var(--surface2);border:1px solid var(--border2);border-radius:8px;padding:0 10px;}
+@media(min-width:760px){.dl-row{grid-template-columns:minmax(0,1.2fr) minmax(0,1.3fr) minmax(0,1fr);align-items:center;}}
+#tab-debt .ms-need{margin:0 0 14px;}
 .dc-util.ok{background:var(--green-dim);color:var(--green);}
 .dc-bal{font-size:16px;font-weight:600;color:var(--red);}
 .dc-bar-wrap{height:4px;background:var(--border2);border-radius:0;}
@@ -1765,10 +1774,11 @@ function persist() {
 }
 function heathUndo() {
   if(_undoStack.length<2){alert('Nothing to undo.');return;}
-  _undoStack.pop();var prev=_undoStack[_undoStack.length-1];var d=JSON.parse(prev);
+  var paidWas=cardPaidTotals(S.periods);_undoStack.pop();var prev=_undoStack[_undoStack.length-1];var d=JSON.parse(prev);
   S.balance=d.balance;S.templates=d.templates||[];keepOpenPeriods(function(){S.periods=d.periods||[];});
   S.subtitle=d.subtitle||'';S.settings=d.settings||S.settings;S.incomes=d.incomes||[];S.piggies=d.piggies||[];S.xmas=d.xmas||S.xmas;
-  localStorage.setItem(STORAGE_KEY,prev);render();
+  var paidNow=cardPaidTotals(S.periods);DC.cards.forEach(function(c){var d=(paidWas[c.id]||0)-(paidNow[c.id]||0);if(d)c.balance=r2((c.balance||0)+d);});
+  localStorage.setItem(STORAGE_KEY,prev);dcPersist();render();
 }
 function dcPersist() { localStorage.setItem(DC_KEY,JSON.stringify({cards:DC.cards,strategy:DC.strategy,extra:DC.extra})); }
 
@@ -2542,7 +2552,7 @@ function renderMaster(){
   const row=function(x){
     const t=x.t, bits=[];
     if(isY(x)) bits.push((t.month!=null?MONTHS_LONG[t.month].slice(0,3)+' ':'')+(t.day||1)); else if(isW(x)) bits.push(WEEKDAY_NAMES[t.weekday||0]); else if(t.day!=null) bits.push(ordinal(t.day));
-    if(t.autopay) bits.push('Autopay'); if(t.payMethod) bits.push('via '+t.payMethod);
+    if(t.autopay) bits.push('Autopay'); const cd=DC.cards.find(function(c){return c.tplId===t.id;}); if(cd) bits.push(fmtD(cd.balance)+' left on '+cd.name); if(t.payMethod) bits.push('via '+t.payMethod);
     const drift=x.next&&!isY(x)&&Math.round(x.next.b.amount)!==Math.round(t.amount||0)?driftText(t,x.next):'';
     const main='<button class="ms-row" onclick="editTemplate('+x.i+')"><span class="nm">'+billTypeIcon(Object.assign({templateId:t.id},t))+esc(t.name)+(bits.length?'<small>'+esc(bits.join(' · '))+'</small>':'')+(drift?'<small class="warn">'+drift+'</small>':'')+'<span class="tgs">'+billChips(Object.assign({templateId:t.id},t),byType?'type':'often')+'</span></span><span class="v">'+fmtD(t.amount||0)+(isY(x)?'':'<small>'+fmtD(tplPerYear(t))+' a year</small>')+'</span><span class="ch" aria-hidden="true">›</span></button>';
     return t.type?main:'<div class="ms-wrap">'+main+'<button class="ms-ok no" data-k="t:'+esc(t.id)+'" aria-label="No type for '+esc(t.name)+'" title="No type, stop asking" onclick="confirmType(this.dataset.k,\'none\')">✕</button><button class="ms-ok" data-k="t:'+esc(t.id)+'" aria-label="Approve '+esc(typeLabel(tyOf(x)))+' for '+esc(t.name)+'" onclick="confirmType(this.dataset.k,\''+tyOf(x)+'\')">✓</button></div>';
@@ -2554,7 +2564,7 @@ function renderMaster(){
   el.innerHTML='<div class="ms-top"><div class="fc-title">Repeating bills</div><button class="btn primary" onclick="editTemplate(-1)">＋ Add bill</button></div>'+
     '<div class="fc-card ms-sum"><div><b>'+fmtD(Y/12)+'</b><span>a month on average</span></div><div><b>'+fmtD(Y)+'</b><span>a year</span></div><div><b>'+live.length+'</b><span>bills</span></div></div>'+
     '<div class="fc-note ms-n">If a bill is on this list, it keeps coming until you stop it or give it an end. If it isn\'t, it won\'t come back. Tap one to change it.</div>'+
-    offScheduleHtml()+
+    paidOffHtml()+offScheduleHtml()+
     (un?(function(){const sure=untaggedGroups().filter(function(g){return g.guess!=='other';}).length;return '<div class="ms-need"><b>'+un+' bill'+(un===1?' needs':'s need')+' a tag</b><small>Heath has a suggestion for '+(sure===un?'each':sure)+'. Dashed tags below aren\'t approved yet: ✓ approves, ✕ means no type. This count includes one-time bills.</small><div class="ms-nb">'+(sure?'<button class="btn primary" onclick="confirmAllTypes()">✓ Approve '+(sure===un?'all ':'')+sure+'</button>':'')+'<button class="btn" onclick="MS.review=true;renderMaster();window.scrollTo(0,0)">Review one by one</button></div></div>';})():'')+
     '<div class="seg" role="group" style="margin-top:14px;">'+[['when','By schedule'],['type','By type']].map(function(o){return '<button class="seg-b'+(MS.by===o[0]?' on':'')+'" aria-pressed="'+(MS.by===o[0])+'" onclick="MS.by=\''+o[0]+'\';renderMaster()">'+o[1]+'</button>';}).join('')+'</div>'+
     group('Not in any pay period',off,'These are on your list, but no upcoming pay period has them. Stop them, or tap and save a new schedule to put them back.','off')+
@@ -2568,7 +2578,7 @@ function renderMaster(){
     (all.length?'':'<div class="fc-card fc-note">No repeating bills yet. Add one here, or choose Repeats when you add a bill to a pay period.</div>');
 }
 
-function render() { renderHeader(); renderTimeline(); renderPeriods(); renderDigest(); if(S.ui_manage) renderModal(); if(DC.tab==='trends') renderTrends(); if(DC.tab==='audit') auRenderResults(); if(DC.tab==='forecast') renderForecast(); if(DC.tab==='master') renderMaster(); if(DC.tab==='mincome') renderMasterIncome(); if(DC.tab==='mviews') renderViews(); }
+function render() { renderHeader(); renderTimeline(); renderPeriods(); renderDigest(); if(S.ui_manage) renderModal(); if(DC.tab==='trends') renderTrends(); if(DC.tab==='audit') auRenderResults(); if(DC.tab==='forecast') renderForecast(); if(DC.tab==='master') renderMaster(); if(DC.tab==='mincome') renderMasterIncome(); if(DC.tab==='mviews') renderViews(); if(DC.tab==='debt') renderDebt(); }
 function renderDigest(){
   var el=document.getElementById('digest-banner'); if(!el) return;
   if(S.ui_digestDismissed){ el.innerHTML=''; return; }
@@ -3153,7 +3163,7 @@ function qsLog(pid){
   S.ui_qsOpen='';
   persist(); render();
 }
-function cycleStatus(pid,bid){const p=S.periods.find(pp=>pp.id===pid);if(!p)return;const b=p.bills.find(bb=>bb.id===bid);if(!b)return;const c=['upcoming','pending','cleared'];b.status=c[(c.indexOf(b.status)+1)%c.length];stampHistory(b,b.status);persist();render();}
+function cycleStatus(pid,bid){const p=S.periods.find(pp=>pp.id===pid);if(!p)return;const b=p.bills.find(bb=>bb.id===bid);if(!b)return;const c=['upcoming','pending','cleared'];const was=b.status;b.status=c[(c.indexOf(b.status)+1)%c.length];if(b.status==='cleared')cardOnPaid(b);else if(was==='cleared')cardOnUnpaid(b);stampHistory(b,b.status);if(cardForBill(b))dcPersist();persist();render();}
 function delBill(pid,bid){
   const p=S.periods.find(pp=>pp.id===pid);if(!p)return;
   const b=p.bills.find(bb=>bb.id===bid);
@@ -3640,7 +3650,7 @@ function advancePeriod(sure){
   S.balance=Math.round(S.balance+periodIncomeTotal(p)-periodBillsTotal(p));
   p.closedBal=S.balance; p.closedAt=Date.now(); // for 📈 Trends history
   p.active=false;p.open=false;WSEL=null;
-  p.bills.forEach(b=>{if(b.status!=='cleared')b.status='cleared';});
+  p.bills.forEach(b=>{if(b.status!=='cleared'){b.status='cleared';cardOnPaid(b);}});dcPersist();
   S.periods[ai+1].active=true;S.periods[ai+1].open=true;
   piggyRecalcAll(); // redistribute goals after advancing
   persist();render();
@@ -3913,19 +3923,129 @@ function utilClass(b,l){if(!l)return 'ok';const p=b/l*100;if(p>=90)return 'maxed
 function utilPct(b,l){if(!l)return '';return Math.round(b/l*100)+'%';}
 function utilColor(b,l){const c=utilClass(b,l);return c==='maxed'?'var(--red)':c==='high'?'var(--amber)':'var(--green)';}
 
-function getAvalanche(){return [...DC.cards].sort((a,b)=>(b.apr||26)-(a.apr||26));}
-function getSnowball(){return [...DC.cards].sort((a,b)=>(a.balance||0)-(b.balance||0));}
+// ═══ DEBT ↔ MASTER (build 2026-12-23-DEBTLINK) ═══
+// A card can be linked to its Master bill (card.tplId). Master then owns the payment amount and due day; the card owns
+// balance, limit, APR and type. card.kind: 'revolving' (default) or 'plan' = closed, fixed payment, not usable credit.
+// Marking a linked bill (or an extra payment, bill.cardId) as paid lowers the card; bill.dcPaid remembers by how much so
+// un-marking puts back exactly that. Nothing is ever applied to bills that were already paid before the link.
+function cardApr(c){ return c.apr==null||c.apr===''?26:Number(c.apr); }
+function cardTpl(c){ const t=c&&c.tplId?(S.templates||[]).find(function(x){return x.id===c.tplId;}):null; return t&&(!t.end||t.end>=isoLocal(new Date()))?t:null; }
+function cardPay(c){ const t=cardTpl(c); return t?Math.round(tplPerYear(t)/12*100)/100:(c.minPayment||((c.balance||0)>0?Math.max(25,Math.round(c.balance*0.02)):0)); }
+function cardDue(c){ const t=cardTpl(c); return t&&t.day?t.day:(c.dueDay||1); }
+function isPlan(c){ return c.kind==='plan'; }
+function cardForBill(b){ return (b.cardId&&DC.cards.find(function(c){return c.id===b.cardId;}))||(b.templateId&&DC.cards.find(function(c){return c.tplId===b.templateId;}))||null; }
+function r2(n){ return Math.round(n*100)/100; }
+function cardOnPaid(b){ // call right after a bill becomes cleared
+  if(b.dcPaid) return; const c=cardForBill(b); if(!c) return;
+  const amt=b.dcSkip?0:Math.min(c.balance||0,b.amount||0); b.dcPaid={c:c.id,a:r2(amt)}; c.balance=r2((c.balance||0)-amt); delete b.dcSkip;
+}
+function cardOnUnpaid(b){ // call right after a bill stops being cleared
+  if(!b.dcPaid) return; const c=DC.cards.find(function(x){return x.id===b.dcPaid.c;}); if(c) c.balance=r2((c.balance||0)+(b.dcPaid.a||0)); delete b.dcPaid;
+}
+function cardPaidTotals(periods){ const m={}; (periods||[]).forEach(function(p){(p.bills||[]).forEach(function(b){ if(b.dcPaid) m[b.dcPaid.c]=(m[b.dcPaid.c]||0)+(b.dcPaid.a||0); });}); return m; }
+// Payoff order: usable cards first by strategy, closed plans after (they keep their fixed payment meanwhile)
+function planLast(a,b){ return (isPlan(a)?1:0)-(isPlan(b)?1:0); }
+function getAvalanche(){return [...DC.cards].sort((a,b)=>planLast(a,b)||cardApr(b)-cardApr(a)||(a.balance||0)-(b.balance||0));}
+function getSnowball(){return [...DC.cards].sort((a,b)=>planLast(a,b)||(a.balance||0)-(b.balance||0));}
+function targetCard(){ return (DC.strategy==='snowball'?getSnowball():getAvalanche()).find(function(c){return (c.balance||0)>0;})||null; }
+
+// ── Connecting cards to Master bills ──
+function cardBillOptions(c){
+  const today=isoLocal(new Date()), L=(S.templates||[]).filter(function(t){return t.recurrence!=='one-off'&&(!t.end||t.end>=today);});
+  const cc=function(t){return billType(Object.assign({templateId:t.id},t))==='credit'?0:1;};
+  return L.slice().sort(function(a,b){return cc(a)-cc(b)||a.name.localeCompare(b.name);}).map(function(t){ const o=DC.cards.find(function(x){return x!==c&&x.tplId===t.id;}); return [t.id,t.name+' · '+fmtD(t.amount)+(o?' (on '+o.name+')':'')]; });
+}
+function suggestLinks(){ // {cardId: templateId}, best matches first, one bill per card
+  const skip={card:1,cc:1,credit:1,payment:1,payback:1,pay:1,the:1,cap:1,one:1,capital:1,visa:1}, tok=function(s){return s.toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(function(w){return w.length>2&&!skip[w];});};
+  const used={}; DC.cards.forEach(function(c){if(c.tplId)used[c.tplId]=1;}); const P=[];
+  DC.cards.forEach(function(c){ if(c.tplId||c.noLink) return; const ct=tok(c.name);
+    (S.templates||[]).forEach(function(t){ if(used[t.id]||t.recurrence==='one-off'||isYearlyRec(t.recurrence)||billType(Object.assign({templateId:t.id},t))!=='credit') return;
+      let s=0; tok(t.name).forEach(function(w){ if(ct.indexOf(w)>=0) s+=3; else if(ct.some(function(x){return x.length>4&&w.length>4&&(x.indexOf(w)>=0||w.indexOf(x)>=0);})) s+=3; });
+      if(s&&t.day===c.dueDay) s+=1; if(s&&c.minPayment&&Math.abs(t.amount-c.minPayment)<=c.minPayment*.2) s+=1; if(s>=3) P.push({c:c.id,t:t.id,s:s}); }); });
+  const out={}, took={}; P.sort(function(a,b){return b.s-a.s;}).forEach(function(x){ if(!out[x.c]&&!took[x.t]){ out[x.c]=x.t; took[x.t]=1; } }); return out;
+}
+var DL={}; // edits in the connect panel before they're confirmed
+function connectHtml(){
+  const L=DC.cards.filter(function(c){return !c.tplId&&!c.noLink;}); if(!L.length||!(S.templates||[]).length) return ''; const sg=suggestLinks();
+  L.forEach(function(c){ if(!DL[c.id]) DL[c.id]={t:sg[c.id]||'',k:c.kind||(cardApr(c)<=6?'plan':'revolving')}; });
+  return '<div class="ms-need dl"><b>Connect '+(L.length===1?'this card':'your '+L.length+' cards')+' to '+(L.length===1?'its bill':'their bills')+' in Master</b><small>Master sets the payment and due day. Marking that bill paid will lower the card\'s balance. Bills you\'ve already paid don\'t count.</small>'+
+    L.map(function(c){ const e=DL[c.id], t=e.t?S.templates.find(function(x){return x.id===e.t;}):null;
+      return '<div class="dl-row"><div class="nm">'+esc(c.name)+'<small>'+fmtD(c.balance)+' at '+cardApr(c)+'%'+(t&&c.minPayment&&Math.round(t.amount)!==Math.round(c.minPayment)?' · payment here is '+fmtD(c.minPayment)+', Master says '+fmtD(t.amount):'')+'</small></div>'+
+        '<select aria-label="Master bill for '+esc(c.name)+'" onchange="DL[\''+c.id+'\'].t=this.value;renderDebt()">'+optHtml([['','Not in Master']].concat(cardBillOptions(c)),e.t)+'</select>'+
+        '<select aria-label="Type for '+esc(c.name)+'" onchange="DL[\''+c.id+'\'].k=this.value">'+optHtml([['revolving','Active card'],['plan','Closed, payoff plan']],e.k)+'</select></div>'; }).join('')+
+    '<div class="ms-nb"><button class="btn primary" onclick="confirmLinks()">Connect '+(L.length===1?'it':'all '+L.length)+'</button></div></div>';
+}
+function setCardLink(c,tid){ if(tid) DC.cards.forEach(function(x){ if(x!==c&&x.tplId===tid){ delete x.tplId; x.noLink=true; } }); if(tid){ c.tplId=tid; delete c.noLink; } else { delete c.tplId; c.noLink=true; } delete c.keepBill; }
+function confirmLinks(){
+  const L=DC.cards.filter(function(c){return !c.tplId&&!c.noLink;}), seen={};
+  for(const c of L){ const t=DL[c.id]&&DL[c.id].t; if(t&&seen[t]){ alert('Two cards are set to the same Master bill ("'+S.templates.find(function(x){return x.id===t;}).name+'"). Pick a different one for '+c.name+'.'); return; } if(t)seen[t]=1; }
+  L.forEach(function(c){ const e=DL[c.id]||{t:'',k:'revolving'}; c.kind=e.k; setCardLink(c,e.t); }); DL={}; dcPersist(); render();
+}
+function cardSetLink(id,tid){ const c=DC.cards.find(function(x){return x.id===id;}); if(c){ setCardLink(c,tid); dcPersist(); render(); } }
+
+// ── A card that reached $0: ask, never decide ──
+function paidOffHtml(){
+  return DC.cards.filter(function(c){return cardTpl(c)&&!((c.balance||0)>0)&&!c.keepBill;}).map(function(c){ const t=cardTpl(c); return '<div class="ms-need"><b>'+esc(c.name)+' is at $0</b><small>Stop its '+fmtD(t.amount)+' "'+esc(t.name)+'" bill? That frees up about '+fmtD(tplPerYear(t)/12)+' a month in your forecast, starting next pay period.</small><div class="ms-nb"><button class="btn" onclick="keepCardBill(\''+c.id+'\')">Keep the bill</button><button class="btn primary" onclick="stopCardBill(\''+c.id+'\')">Stop the bill</button></div></div>'; }).join('');
+}
+function keepCardBill(id){ const c=DC.cards.find(function(x){return x.id===id;}); if(c){ c.keepBill=true; dcPersist(); render(); } }
+function stopCardBill(id){
+  const c=DC.cards.find(function(x){return x.id===id;}), t=c&&cardTpl(c); if(!t) return; const ai=S.periods.findIndex(function(p){return p.active;});
+  S.periods.forEach(function(p,i){ if(i>ai) p.bills=p.bills.filter(function(b){return b.templateId!==t.id||b.status==='cleared';}); });
+  t.end=isoLocal(addDays(new Date(),-1)); delete c.tplId; c.noLink=true; dcPersist(); persist(); render();
+}
+
+// ── Match the statement ──
+function cardRecent(c){ // this card's payments around now, so the new balance doesn't count them twice
+  const ai=Math.max(0,S.periods.findIndex(function(p){return p.active;})), out=[];
+  S.periods.slice(Math.max(0,ai-1),ai+1).forEach(function(p){ p.bills.forEach(function(b){ if(cardForBill(b)!==c) return; if(b.status==='cleared'?!!b.dcPaid:p.active) out.push({b:b,p:p}); }); }); return out;
+}
+function cardBalanceModal(id){
+  const c=DC.cards.find(function(x){return x.id===id;}); if(!c) return; const L=cardRecent(c);
+  document.getElementById('modal-root').innerHTML='<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal sm"><h2>Update '+esc(c.name)+'</h2>'+
+    '<span class="m-lbl">Balance on the card right now ($)</span><input class="m-input" id="cb-bal" type="number" inputmode="decimal" min="0" step="0.01" value="'+(c.balance||0)+'">'+
+    (L.length?'<span class="m-lbl">Has the card already counted these payments?</span><div class="sch-rows">'+L.map(function(x,i){ return '<label class="sch-row"><span>'+fmtD(x.b.amount)+' '+(x.b.status==='cleared'?'marked paid':'not marked paid yet')+'<small style="display:block;font-size:12px;color:var(--text-dim);">'+esc(x.b.name)+' · '+fmtPeriodRange(x.p)+'</small></span><select id="cb-'+i+'">'+optHtml([['yes','Yes'],['no','Not yet']],x.b.status==='cleared'?'yes':(x.b.dcSkip?'yes':'no'))+'</select></label>'; }).join('')+'</div>':'')+
+    '<div class="m-actions"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" onclick="saveCardBalance(\''+id+'\')">Save</button></div></div></div>';
+  setTimeout(function(){const e=document.getElementById('cb-bal'); if(e){e.focus();e.select();}},50);
+}
+function saveCardBalance(id){
+  const c=DC.cards.find(function(x){return x.id===id;}), v=parseFloat(document.getElementById('cb-bal').value); if(!c) return;
+  if(isNaN(v)||v<0){ fieldErr('cb-bal','Enter the balance.'); return; }
+  let bal=v;
+  cardRecent(c).forEach(function(x,i){ const yes=(document.getElementById('cb-'+i)||{}).value==='yes', b=x.b;
+    if(b.status==='cleared'){ if(yes) b.dcPaid.a=0; else { b.dcPaid.a=r2(Math.min(bal,b.amount||0)); bal-=b.dcPaid.a; } } // counted → already in the new number; not yet → still coming off
+    else if(yes) b.dcSkip=true; else delete b.dcSkip; });
+  c.balance=r2(bal); c.balAt=isoLocal(new Date()); if(c.balance>0) delete c.keepBill; dcPersist(); persist(); closeModal(); render();
+}
+
+// ── What's safe to pay extra ──
+function safeMonthly(){ // most you could add every month for the next 12 without any period ending under the floor
+  const ai=S.periods.findIndex(function(p){return p.active;}), bals=getRunningBals(), months={}; let n=0, best=Infinity, at=null;
+  const lim=isoLocal(addDays(new Date(),365));
+  S.periods.forEach(function(p,i){ if(i<=ai||!bals[i]||p.startDate>lim) return; const k=p.endDate.slice(0,7); if(!months[k]){months[k]=1;n++;} const x=(bals[i].end-OPP_FLOOR)/n; if(x<best){best=x;at=p;} });
+  if(!at) return {amt:0,at:null,end:0}; return {amt:Math.max(0,Math.floor(best/10)*10),at:at,end:Math.round(bals[S.periods.indexOf(at)].end)};
+}
+function addExtraPayment(pid,amt,cid){
+  const p=S.periods.find(function(x){return x.id===pid;}), c=DC.cards.find(function(x){return x.id===cid;}); if(!p||!c||!(amt>0)) return;
+  p.bills.push({id:uid(),templateId:null,cardId:c.id,name:'Extra payment — '+c.name,amount:amt,day:null,status:'upcoming',category:'fixed',tag:'cc-payment',type:'credit',url:c.url||'',recurrence:'one-off'}); sortBills(p); persist(); render();
+}
+function safeHtml(){
+  const c=targetCard(); if(!c) return ''; const s=safeMonthly(), ops=computeOpportunities().slice(0,3), ex=DC.extra||0;
+  return '<div class="dc-safe"><div><b>'+(s.amt?fmtD(s.amt)+' a month is safe to add':'No safe monthly extra yet')+'</b><small>'+(s.at?'Keeps every pay period above '+fmtD(OPP_FLOOR)+' for the next year, after your bills, trips and piggy goals. '+(s.amt?'The tightest is ':'')+fmtPeriodRange(s.at)+(s.amt?'.':' already ends at '+(s.end<0?'−':'')+fmtD(s.end)+'.'):'')+'</small></div>'+
+    (s.amt&&s.amt!==ex?'<button class="btn sm primary" onclick="dcSetExtra('+s.amt+')">Use '+fmtD(s.amt)+'</button>':'')+'</div>'+(ex>s.amt?'<div class="fc-note" style="color:var(--amber);">'+fmtD(ex)+' a month is more than your forecast can spare right now.</div>':'')+
+    (ops.length?'<div class="fc-note" style="margin-top:12px;">Or make a one-time extra payment to '+esc(c.name)+':</div>'+ops.map(function(o){return '<div class="fc-row"><span class="nm">'+fmtPeriodRange(o.p)+'</span><span class="v">up to '+fmtD(o.amount)+'</span><button class="btn sm" onclick="addExtraPayment(\''+o.p.id+'\','+o.amount+',\''+c.id+'\')">Add</button></div>';}).join(''):'');
+}
+
 
 // Month-by-month payoff simulation.
 // strategy: 'avalanche'|'snowball'. extra: $ beyond total minimums each month.
 // Freed-up minimums from paid-off debts roll into the target debt (debt-snowball mechanics).
 function dcSimulate(strategy, extra){
   var debts = DC.cards.filter(function(c){return (c.balance||0)>0;})
-    .map(function(c){return {id:c.id,name:c.name,bal:c.balance||0,apr:(c.apr||26)/100/12,min:c.minPayment||Math.max(25,Math.round((c.balance||0)*0.02))};});
+    .map(function(c){return {id:c.id,name:c.name,bal:c.balance||0,apr:cardApr(c)/100/12,min:cardPay(c),plan:isPlan(c)};});
   if(!debts.length) return null;
   var order = strategy==='snowball'
-    ? debts.slice().sort(function(a,b){return a.bal-b.bal;})
-    : debts.slice().sort(function(a,b){return b.apr-a.apr;});
+    ? debts.slice().sort(function(a,b){return (a.plan?1:0)-(b.plan?1:0)||a.bal-b.bal;})
+    : debts.slice().sort(function(a,b){return (a.plan?1:0)-(b.plan?1:0)||b.apr-a.apr||a.bal-b.bal;});
   var totalInterest=0, month=0, payoffs={}, budget=debts.reduce(function(s,d){return s+d.min;},0)+(extra||0);
   // Guard: if budget can't cover first month's interest, it never converges
   var firstInt = debts.reduce(function(s,d){return s+d.bal*d.apr;},0);
@@ -3952,7 +4072,7 @@ function dcSimulate(strategy, extra){
 }
 function dcSetStrategy(s){DC.strategy=s;dcPersist();renderDebt();}
 function dcSetExtra(v){DC.extra=Math.max(0,Math.round(parseFloat(v)||0));dcPersist();renderDebt();}
-function avalancheRank(card){return getAvalanche().findIndex(c=>c.id===card.id)+1;}
+
 
 function dcPlanHtml(){
   let html='';
@@ -3961,13 +4081,13 @@ function dcPlanHtml(){
     var planAlt=dcSimulate(strat==='avalanche'?'snowball':'avalanche', DC.extra||0);
     var planMinOnly=dcSimulate(strat, 0);
     if(plan&&plan.impossible){
-      html+='<div style="font-size:13px;color:var(--red);">⚠ Your minimums ('+fmtD(plan.budget)+'/mo) don\'t cover monthly interest ('+fmtD(Math.ceil(plan.interest))+'/mo). Debt grows at this rate — add an extra payment above.</div>';
+      html+='<div style="font-size:13px;color:var(--red);">⚠ Your payments ('+fmtD(plan.budget)+'/mo) don\'t cover monthly interest ('+fmtD(Math.ceil(plan.interest))+'/mo). Debt grows at this rate — add an extra payment above.</div>';
     } else if(plan){
       var interestSavedVsMin = planMinOnly&&!planMinOnly.impossible ? planMinOnly.totalInterest-plan.totalInterest : 0;
       var altDiff = planAlt&&!planAlt.impossible ? planAlt.totalInterest-plan.totalInterest : 0;
       html+='<div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px;">'+
         '<div><div style="font-size:10px;color:var(--text-dim);text-transform:uppercase;letter-spacing:.06em;">Debt-free</div><div style="font-size:17px;font-weight:800;color:var(--green);">'+plan.debtFreeDate+'</div><div style="font-size:11px;color:var(--text-dim);">'+fmtMonths(plan.months)+'</div></div>'+
-        '<div><div style="font-size:10px;color:var(--text-dim);text-transform:uppercase;letter-spacing:.06em;">Interest paid</div><div style="font-size:17px;font-weight:800;color:var(--red);">'+fmtD(plan.totalInterest)+'</div>'+((DC.extra||0)>0&&interestSavedVsMin>0?'<div style="font-size:11px;color:var(--green);">saves '+fmtD(interestSavedVsMin)+' vs mins only</div>':'')+'</div>'+
+        '<div><div style="font-size:10px;color:var(--text-dim);text-transform:uppercase;letter-spacing:.06em;">Interest paid</div><div style="font-size:17px;font-weight:800;color:var(--red);">'+fmtD(plan.totalInterest)+'</div>'+((DC.extra||0)>0&&interestSavedVsMin>0?'<div style="font-size:11px;color:var(--green);">saves '+fmtD(interestSavedVsMin)+' vs no extra</div>':'')+'</div>'+
         (altDiff>0?'<div><div style="font-size:10px;color:var(--text-dim);text-transform:uppercase;letter-spacing:.06em;">vs '+(strat==='avalanche'?'snowball':'avalanche')+'</div><div style="font-size:17px;font-weight:800;color:var(--green);">'+fmtD(altDiff)+' cheaper</div><div style="font-size:11px;color:var(--text-dim);">this strategy wins</div></div>':'')+
       '</div>';
       html+='<div style="font-size:12px;color:var(--text-mid);">'+
@@ -3976,120 +4096,63 @@ function dcPlanHtml(){
     }
   return html;
 }
-function dcExtraLive(v){ DC.extra=Math.max(0,Math.round(parseFloat(v)||0)); const el=document.getElementById('dc-plan'); if(el) el.innerHTML=dcPlanHtml(); }
+function dcExtraLive(v){ DC.extra=Math.max(0,Math.round(parseFloat(v)||0)); const el=document.getElementById('dc-plan'); if(el) el.innerHTML=dcPlanHtml(); const sf=document.getElementById('dc-safe'); if(sf) sf.innerHTML=safeHtml(); }
 function dayOptions(cur){ let h=''; for(let i=1;i<=31;i++) h+='<option value="'+i+'"'+(i===(cur||1)?' selected':'')+'>'+ordinal(i)+'</option>'; return h; }
 function renderDebt(){
   const el=document.getElementById('tab-debt');if(!el)return;
-  const cards=DC.cards;
-  const totBal=cards.reduce((s,c)=>s+(c.balance||0),0);
-  const totLim=cards.reduce((s,c)=>s+(c.limit||0),0);
-  const totMin=cards.reduce((s,c)=>s+(c.minPayment||0),0);
-  const totInt=cards.reduce((s,c)=>s+calcMonthlyInt(c.balance||0,c.apr||26),0);
-  const av=getAvalanche();
-  let html='';
-
-  // Summary
-  html+='<div class="dc-stat-row">'+
-    '<div class="stat"><div class="stat-lbl">Total Debt</div><div class="stat-val neg">'+(Math.round(totBal)?'-':'')+fmtD(totBal)+'</div></div>'+
-    (totLim?'<div class="stat"><div class="stat-lbl">Total Limit</div><div class="stat-val neu">'+fmtD(totLim)+'</div></div>':'')+
-    '<div class="stat"><div class="stat-lbl">Monthly Mins</div><div class="stat-val amber">'+(Math.round(totMin)?'-':'')+fmtD(totMin)+'</div></div>'+
-    '<div class="stat"><div class="stat-lbl">Monthly Interest</div><div class="stat-val neg">+'+fmtD(totInt)+'</div></div>'+
-  '</div>';
-
-  // ── Payoff Strategy Planner ──
+  const cards=DC.cards, sum=function(l,f){return l.reduce(function(s,c){return s+f(c);},0);}, act=cards.filter(function(c){return !isPlan(c);});
+  const totBal=sum(cards,function(c){return c.balance||0;}), actBal=sum(act,function(c){return c.balance||0;}), totLim=sum(act,function(c){return c.limit||0;}), totPay=sum(cards,function(c){return (c.balance||0)>0||cardTpl(c)?cardPay(c):0;}), totInt=sum(cards,function(c){return calcMonthlyInt(c.balance||0,cardApr(c));});
+  const st=function(l,v,cls,t){return '<div class="stat"'+(t?' title="'+t+'"':'')+'><div class="stat-lbl">'+l+'</div><div class="stat-val '+cls+'">'+v+'</div></div>';};
+  let html=paidOffHtml()+connectHtml()+'<div class="dc-stat-row">'+st('Total Debt',(Math.round(totBal)?'-':'')+fmtD(totBal),'neg')+
+    st('Monthly Payments',(Math.round(totPay)?'-':'')+fmtD(totPay),'amber','From Master for connected cards; the minimum for the rest')+
+    st('Monthly Interest','+'+fmtD(totInt),'neg')+(totLim?st('Credit Used',utilPct(actBal,totLim),utilClass(actBal,totLim)==='ok'?'pos':utilClass(actBal,totLim)==='high'?'amber':'neg','Active cards only. Closed payoff plans are not counted.')+st('Active Limits',fmtD(totLim),'neu'):'')+'</div>';
   if(cards.some(function(c){return (c.balance||0)>0;})){
-    var strat=DC.strategy||'avalanche';
-    html+='<div class="dc-strategy">'+
-      '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">'+
-        '<span style="font-size:11px;font-weight:700;color:var(--text-dim);letter-spacing:.08em;text-transform:uppercase;">Payoff Plan</span>'+
-        '<button class="dc-strat-btn'+(strat==='avalanche'?' active':'')+'" onclick="dcSetStrategy(\'avalanche\')" title="Highest APR first — mathematically cheapest">⚡ Avalanche</button>'+
-        '<button class="dc-strat-btn'+(strat==='snowball'?' active':'')+'" onclick="dcSetStrategy(\'snowball\')" title="Smallest balance first — quick wins for motivation">❄️ Snowball</button>'+
-        '<span style="margin-left:auto;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-mid);">Extra/month:'+
-          '<span style="color:var(--text-dim);">$</span><input type="number" min="0" step="25" value="'+(DC.extra||0)+'" oninput="dcExtraLive(this.value)" onchange="dcSetExtra(this.value)" style="width:80px;padding:5px 8px;background:var(--bg);border:1px solid var(--border2);border-radius:6px;color:var(--text);font-family:inherit;font-size:13px;">'+
-        '</span>'+
-      '</div>';
-    html+='<div id="dc-plan">'+dcPlanHtml()+'</div>';
-    html+='</div>';
+    const strat=DC.strategy||'avalanche';
+    html+='<div class="dc-strategy"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">'+
+        '<span style="font-size:13px;font-weight:700;">Payoff plan</span>'+
+        '<button class="dc-strat-btn'+(strat==='avalanche'?' active':'')+'" onclick="dcSetStrategy(\'avalanche\')" title="Highest APR first, which costs the least">⚡ Avalanche</button>'+
+        '<button class="dc-strat-btn'+(strat==='snowball'?' active':'')+'" onclick="dcSetStrategy(\'snowball\')" title="Smallest balance first, for quick wins">❄️ Snowball</button>'+
+        '<label style="margin-left:auto;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text-mid);">Extra a month $<input type="number" min="0" step="25" value="'+(DC.extra||0)+'" oninput="dcExtraLive(this.value)" onchange="dcSetExtra(this.value)" style="width:84px;padding:6px 8px;background:var(--bg);border:1px solid var(--border2);border-radius:6px;color:var(--text);font-family:inherit;font-size:14px;"></label></div>'+
+      '<div id="dc-plan">'+dcPlanHtml()+'</div><div id="dc-safe">'+safeHtml()+'</div></div>';
   }
-
-  // Cards — grid layout
+  const target=targetCard(), ai=Math.max(0,S.periods.findIndex(function(p){return p.active;}));
   html+='<div class="dc-cards-grid">';
   cards.forEach(function(card){
-    const bal=card.balance||0, lim=card.limit||0, apr=card.apr||26;
-    const interest=calcMonthlyInt(bal,apr);
-    const nextBal=bal+interest;
-    const payoffMo=calcPayoffMonths(bal,apr,card.minPayment||0);
-    const uCls=utilClass(bal,lim);
-    const isOpen=card.open;
-    const rank=avalancheRank(card);
-
-    html+='<div class="dc-card '+uCls+(isOpen?' open':'')+'" id="dcc-'+card.id+'">'+
-      '<div class="dc-card-hdr" onclick="dcToggle(\''+card.id+'\')">'+
-        (rank===1&&cards.length>1?'<span style="color:var(--red);margin-right:2px;" title="Avalanche #1 — pay this first">🎯</span>':'')+
-        '<div class="dc-card-name">'+(card.url?'<a class="bill-link" href="'+esc(card.url)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="'+esc(card.url)+'">'+esc(card.name)+' <span style="font-size:11px;">↗</span></a>':esc(card.name))+'</div>'+
-        '<div class="dc-int">+'+fmtD(interest)+' on '+nextDueDate(card.dueDay||1)+'</div>'+
-        (lim?'<div class="dc-util '+uCls+'">'+utilPct(bal,lim)+'</div>':'')+
-        '<div class="dc-bal">-'+fmtD(bal)+'</div>'+
-        '<div style="font-size:12px;color:var(--text-dim);margin-left:4px;">▾</div>'+
-      '</div>';
-
-    if(lim){const pct=Math.min(bal/lim*100,100);html+='<div class="dc-bar-wrap"><div class="dc-bar-fill" style="width:'+pct+'%;background:'+utilColor(bal,lim)+';"></div></div>';}
-
+    const bal=card.balance||0, lim=card.limit||0, apr=cardApr(card), plan=isPlan(card), pay=cardPay(card), due=cardDue(card), t=cardTpl(card), interest=calcMonthlyInt(bal,apr), left=calcPayoffMonths(bal,apr,pay), uCls=plan?'ok':utilClass(bal,lim), isOpen=card.open, cid=card.id;
+    const inp=function(l,f,v,x){return '<div class="dc-field"><div class="dc-label">'+l+'</div><input class="dc-input" type="number" value="'+v+'" min="0" '+(x||'')+' data-cid="'+cid+'" onchange="dcUpdate(this.dataset.cid,\''+f+'\',parseFloat(this.value)||0)"></div>';};
+    const val=function(l,v,note){return '<div class="dc-field"><div class="dc-label">'+l+'</div><div class="dc-val">'+v+(note?'<small>'+note+'</small>':'')+'</div></div>';};
+    html+='<div class="dc-card '+uCls+(isOpen?' open':'')+'" id="dcc-'+cid+'"><div class="dc-card-hdr" onclick="dcToggle(\''+cid+'\')">'+
+        (target===card&&cards.length>1?'<span style="margin-right:2px;" title="Pay this one first">🎯</span>':'')+
+        '<div class="dc-card-name">'+(card.url?'<a class="bill-link" href="'+esc(card.url)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="'+esc(card.url)+'">'+esc(card.name)+' <span style="font-size:11px;">↗</span></a>':esc(card.name))+'<small>'+(pay?fmtD(pay)+(t?'':' min')+' on the '+ordinal(due):'No payment set')+(t?' · in Master':'')+'</small></div>'+
+        (plan?'<div class="dc-util plan">Payoff plan</div>':lim?'<div class="dc-util '+uCls+'">'+utilPct(bal,lim)+'</div>':'')+
+        '<div class="dc-bal">'+(Math.round(bal)?'-':'')+fmtD(bal)+'</div><div style="font-size:12px;color:var(--text-dim);margin-left:4px;">▾</div></div>';
+    if(lim){const pct=plan?0:Math.min(bal/lim*100,100);if(!plan)html+='<div class="dc-bar-wrap"><div class="dc-bar-fill" style="width:'+pct+'%;background:'+utilColor(bal,lim)+';"></div></div>';}
     if(isOpen){
-      html+='<div class="dc-body">'+
-        '<div class="dc-grid">'+
-          '<div class="dc-field"><div class="dc-label">Current Balance</div><input class="dc-input" type="number" value="'+bal+'" min="0" step="0.01" data-cid="'+card.id+'" data-field="balance" onchange="dcUpdate(this.dataset.cid,this.dataset.field,parseFloat(this.value)||0)"></div>'+
-          '<div class="dc-field"><div class="dc-label">Credit Limit</div><input class="dc-input" type="number" value="'+(lim||'')+'" min="0" data-cid="'+card.id+'" data-field="limit" onchange="dcUpdate(this.dataset.cid,this.dataset.field,parseFloat(this.value)||0)"></div>'+
-          '<div class="dc-field"><div class="dc-label">APR %</div><input class="dc-input" type="number" value="'+apr+'" min="0" max="100" step="0.1" data-cid="'+card.id+'" data-field="apr" onchange="dcUpdate(this.dataset.cid,this.dataset.field,parseFloat(this.value)||26)"></div>'+
-          '<div class="dc-field"><div class="dc-label">Due Day</div><select class="dc-input" data-cid="'+card.id+'" data-field="dueDay" onchange="dcUpdate(this.dataset.cid,this.dataset.field,parseInt(this.value)||1)">'+dayOptions(card.dueDay)+'</select></div>'+
-          '<div class="dc-field"><div class="dc-label">Min Payment</div><input class="dc-input" type="number" value="'+(card.minPayment||'')+'" min="0" step="0.01" data-cid="'+card.id+'" data-field="minPayment" onchange="dcUpdate(this.dataset.cid,this.dataset.field,parseFloat(this.value)||0)"></div>'+
-          '<div class="dc-field"><div class="dc-label">Payoff @ Min</div><div class="dc-val" style="color:'+(isFinite(payoffMo)?'var(--amber)':'var(--red)')+';">'+fmtMonths(payoffMo)+'</div></div>'+
-          '<div class="dc-field" style="grid-column:1/-1;"><div class="dc-label">Link / URL (card login or payment page)</div><input class="dc-input" type="url" value="'+esc(card.url||'')+'" placeholder="https://…" data-cid="'+card.id+'" onchange="dcUpdateUrl(this.dataset.cid,this.value)"></div>'+
-        '</div>'+
-        '<div class="dc-proj">'+
-          '<span style="color:var(--text-dim);">Next statement (~'+nextDueDate(card.dueDay||1)+'):</span> '+
-          '<span>'+fmtD(bal)+'</span> '+
-          '<span style="color:var(--text-dim);">+ '+apr+'% → </span>'+
-          '<span style="color:var(--red);">+'+fmtD(interest)+'</span> = '+
-          '<span style="color:var(--amber);font-weight:600;">'+fmtD(nextBal)+'</span>'+
-          (card.minPayment?'<br><span style="font-size:13px;color:var(--text-dim);">After min payment: </span><span style="font-size:13px;color:var(--text-mid);">'+fmtD(Math.max(0,nextBal-card.minPayment))+'</span>':'')+
-        '</div>'+
-        '<div class="dc-actions">'+
-          '<button class="btn sm primary" data-cid="'+card.id+'" onclick="dcSpent(this.dataset.cid)">+ Spent</button>'+
-          '<button class="btn sm" data-cid="'+card.id+'" onclick="dcPayModal(this.dataset.cid)">💳 Pay</button>'+
-          '<button class="btn sm" data-cid="'+card.id+'" onclick="dcMoveUp(this.dataset.cid)">↑</button>'+
-          '<button class="btn sm" data-cid="'+card.id+'" onclick="dcMoveDown(this.dataset.cid)">↓</button>'+
-          '<button class="btn sm danger" data-cid="'+card.id+'" onclick="dcDel(this.dataset.cid)">🗑️</button>'+
-        '</div>';
-
-      // Scheduled payments tracker
-      if(card.scheduledPayments&&card.scheduledPayments.length){
-        html+='<div style="border-top:1px solid var(--border);padding:10px 14px;background:var(--bg);">';
-        html+='<div style="font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--text-dim);margin-bottom:6px;">Scheduled Payments</div>';
-        card.scheduledPayments.forEach(function(sp,si){
-          var isDone=S.periods.find(function(p){return p.id===sp.periodId&&p.bills.some(function(b){return b.tag==='cc-payment'&&b.name.indexOf(card.name)>-1&&b.status==='cleared';});});
-          html+='<div style="display:flex;align-items:center;gap:8px;padding:3px 0;font-size:13px;">';
-          html+='<span style="color:'+(isDone?'var(--green)':'var(--text-dim)')+';">'+(isDone?'✓':'○')+'</span>';
-          html+='<span style="color:var(--text-mid);">'+sp.periodLabel+'</span>';
-          html+='<span style="color:var(--green);margin-left:auto;">'+fmtD(sp.amount)+'</span>';
-          html+='<button class="btn sm danger" style="padding:1px 5px;font-size:11px;" data-cid="'+card.id+'" data-si="'+si+'" onclick="dcRemovePayment(this.dataset.cid,this.dataset.si)">✕</button>';
-          html+='</div>';
-        });
-        html+='</div>';
-      }
-
-      html+='</div>';
+      const mine=[]; S.periods.forEach(function(p,i){ if(i<ai-1) return; p.bills.forEach(function(b){ if(cardForBill(b)===card&&(b.status!=='cleared'||b.dcPaid)) mine.push({b:b,p:p}); }); });
+      html+='<div class="dc-body"><div class="dc-grid">'+
+          '<div class="dc-field" style="grid-column:1/-1;"><div class="dc-label">Balance</div><div class="dc-balrow"><div class="dc-val">'+fmtD(bal)+'<small>'+(card.balAt?'You updated it '+fmtDs(card.balAt):'Not matched to a statement yet')+'</small></div><button class="btn primary" onclick="cardBalanceModal(\''+cid+'\')">Update balance</button></div></div>'+
+          '<div class="dc-field" style="grid-column:1/-1;"><div class="dc-label">Bill in Master</div><select class="dc-input" onchange="cardSetLink(\''+cid+'\',this.value)">'+optHtml([['','Not connected']].concat(cardBillOptions(card)),t?card.tplId:'')+'</select></div>'+
+          '<div class="dc-field"><div class="dc-label">Type</div><select class="dc-input" onchange="dcUpdate(\''+cid+'\',\'kind\',this.value)">'+optHtml([['revolving','Active card'],['plan','Closed, payoff plan']],card.kind||'revolving')+'</select></div>'+
+          inp('APR %','apr',apr,'max="100" step="0.01"')+
+          (t?val('Payment',fmtD(pay)+' a month','<a href="#" onclick="event.preventDefault();editTemplate('+S.templates.indexOf(t)+')">Change in Master</a>')+val('Due',ordinal(due))
+            :'<div class="dc-field"><div class="dc-label">Due day</div><select class="dc-input" onchange="dcUpdate(\''+cid+'\',\'dueDay\',parseInt(this.value)||1)">'+dayOptions(card.dueDay)+'</select></div>')+
+          (plan&&t?'':inp(plan?'Fixed payment':'Statement minimum','minPayment',card.minPayment||'','step="0.01"'))+
+          (plan?'':inp('Credit limit','limit',lim||''))+
+          val('Paid off in','<span style="color:'+(isFinite(left)?'var(--amber)':'var(--red)')+';">'+(bal>0?fmtMonths(left):'Paid off')+'</span>','at '+fmtD(pay)+' a month')+
+          '<div class="dc-field" style="grid-column:1/-1;"><div class="dc-label">Link (card login or payment page)</div><input class="dc-input" type="url" value="'+esc(card.url||'')+'" placeholder="https://…" data-cid="'+cid+'" onchange="dcUpdateUrl(this.dataset.cid,this.value)"></div></div>'+
+        (t&&!plan&&card.minPayment&&pay<card.minPayment-.5?'<div class="fc-note" style="color:var(--amber);margin-bottom:10px;">Master pays '+fmtD(pay)+', less than the '+fmtD(card.minPayment)+' minimum.</div>':'')+
+        (bal>0?'<div class="dc-proj">About '+fmtD(interest)+' interest a month at '+apr+'%. After your next '+fmtD(pay)+' payment: <b>'+fmtD(Math.max(0,bal+interest-pay))+'</b></div>':'')+
+        (mine.length?'<div class="dc-label" style="margin:2px 0 4px;">Payments</div>'+mine.slice(0,4).map(function(x){return '<button class="dc-payrow" onclick="jumpToPeriod(null,\''+x.p.id+'\')"><span>'+(x.b.status==='cleared'?'✓ Paid':'Upcoming')+' · '+fmtPeriodRange(x.p)+(x.b.cardId?' · extra':'')+(x.b.dcSkip?' · already in balance':'')+'</span><b>'+fmtD(x.b.amount)+'</b></button>';}).join('')+'<div style="height:12px;"></div>':'')+
+        '<div class="dc-actions"><button class="btn sm primary" data-cid="'+cid+'" onclick="dcPayModal(this.dataset.cid)">Extra payment</button>'+(plan?'':'<button class="btn sm" data-cid="'+cid+'" onclick="dcSpent(this.dataset.cid)">＋ Charge</button>')+
+          '<button class="btn sm" data-cid="'+cid+'" aria-label="Move up" onclick="dcMoveUp(this.dataset.cid)">↑</button><button class="btn sm" data-cid="'+cid+'" aria-label="Move down" onclick="dcMoveDown(this.dataset.cid)">↓</button><button class="btn sm danger" data-cid="'+cid+'" aria-label="Remove card" onclick="dcDel(this.dataset.cid)">🗑️</button></div></div>';
     }
     html+='</div>';
   });
-
-  html+='</div>';
-  html+='<button class="btn primary" style="margin-top:12px;" onclick="dcAddModal()">＋ Add Card</button>';
-  el.innerHTML=html;
+  el.innerHTML=html+'</div><button class="btn primary" style="margin-top:12px;min-height:40px;" onclick="dcAddModal()">＋ Add Card</button>';
 }
 
 function dcToggle(id){const c=DC.cards.find(c=>c.id===id);if(c){c.open=!c.open;dcPersist();renderDebt();}}
-function dcUpdate(id,field,val){const c=DC.cards.find(c=>c.id===id);if(c){c[field]=val;dcPersist();renderDebt();}}
+function dcUpdate(id,field,val){const c=DC.cards.find(c=>c.id===id);if(c&&c[field]!==val){c[field]=val;dcPersist();renderDebt();}}
 function dcUpdateUrl(id,val){
   const c=DC.cards.find(c=>c.id===id);if(!c)return;
   let u=(val||'').trim();
@@ -4123,7 +4186,7 @@ function dcSaveNew(){
   const name=document.getElementById('dc-name').value.trim();if(!name){fieldErr('dc-name','Give the card a name.');return;}
   let u=(document.getElementById('dc-url')?.value||'').trim();
   if(u&&!/^https?:\/\//i.test(u))u='https://'+u;
-  DC.cards.push({id:uid(),name,balance:parseFloat(document.getElementById('dc-bal').value)||0,limit:parseFloat(document.getElementById('dc-lim').value)||0,apr:parseFloat(document.getElementById('dc-apr').value)||26,dueDay:parseInt(document.getElementById('dc-due').value)||1,minPayment:parseFloat(document.getElementById('dc-min').value)||0,url:u,open:true});
+  DC.cards.push({id:uid(),name,balance:parseFloat(document.getElementById('dc-bal').value)||0,limit:parseFloat(document.getElementById('dc-lim').value)||0,apr:isNaN(parseFloat(document.getElementById('dc-apr').value))?26:parseFloat(document.getElementById('dc-apr').value),dueDay:parseInt(document.getElementById('dc-due').value)||1,balAt:isoLocal(new Date()),minPayment:parseFloat(document.getElementById('dc-min').value)||0,url:u,open:true});
   dcPersist();closeModal();renderDebt();
 }
 
@@ -4143,91 +4206,33 @@ function dcSpent(id){
 }
 function dcSaveSpent(id){
   const c=DC.cards.find(c=>c.id===id);const amt=parseFloat(document.getElementById('dc-spent-amt')?.value)||0;
-  if(c){c.balance=Math.round((c.balance+amt)*100)/100;dcPersist();}
+  if(c){c.balance=Math.round((c.balance+amt)*100)/100;delete c.keepBill;dcPersist();}
   closeModal();renderDebt();
 }
 
 // Find all future periods where a given due day falls within that period
-function dcGetEligiblePeriods(dueDay){
-  var result=[];
-  var activeIdx=S.periods.findIndex(function(p){return p.active;});
-  S.periods.forEach(function(p,i){
-    if(i<activeIdx)return;
-    var sd=new Date(p.startDate+'T00:00:00');
-    var ed=new Date(p.endDate+'T00:00:00');
-    var d=new Date(sd.getFullYear(),sd.getMonth(),dueDay);
-    if(d<sd)d=new Date(sd.getFullYear(),sd.getMonth()+1,dueDay);
-    if(d>=sd&&d<=ed)result.push({p:p,i:i});
-  });
-  return result;
-}
+
 function dcPayModal(id){
   const c=DC.cards.find(c=>c.id===id);if(!c)return;
-  var eligible=dcGetEligiblePeriods(c.dueDay||1);
-  var periodRows='';
-  eligible.slice(0,6).forEach(function(ep,idx){
-    var p=ep.p;
-    var alreadyPaid=p.bills.some(function(b){return b.tag==='cc-payment'&&b.name.indexOf(c.name)>-1;});
-    var label=fmtDs(p.startDate)+' – '+fmtDs(p.endDate);
-    periodRows+=
-      '<label style="display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer;font-size:13px;color:'+(alreadyPaid?'var(--text-dim)':'var(--text-mid)')+';">'+
-        '<input type="radio" name="dc-pay-period" value="'+p.id+'" '+(idx===0?'checked':'')+' style="accent-color:var(--green);">'+
-        '<span>'+label+'</span>'+
-        (alreadyPaid?'<span style="font-size:11px;color:var(--green);margin-left:auto;">✓ scheduled</span>':'')+
-      '</label>';
-  });
-  document.getElementById('modal-root').innerHTML=
-    '<div class="modal-backdrop" onclick="if(event.target===this)closeModal()">'+
-      '<div class="modal sm"><h2>Pay '+esc(c.name)+'</h2>'+
-        '<div style="font-size:13px;color:var(--text-dim);margin-bottom:12px;">'+
-          'Balance: <span style="color:var(--red);">-'+fmtD(c.balance)+'</span> &nbsp;·&nbsp; Min: <span style="color:var(--amber);">'+fmtD(c.minPayment||0)+'</span>'+
-        '</div>'+
-        '<span class="m-lbl">Payment Amount ($)</span>'+
-        '<input class="m-input" id="dc-pay-amt" type="number" min="0" step="0.01" value="'+(c.minPayment||'')+'" placeholder="0.00" '+
-          'oninput="var v=parseFloat(this.value)||0;var el=document.getElementById(\'dc-pay-prev\');if(el)el.textContent=\'\u2192 New balance: \'+Math.max(0,'+Math.round(c.balance*100)/100+'-v).toLocaleString();">'+
-        '<div id="dc-pay-prev" style="font-size:13px;color:var(--green);margin-bottom:12px;"></div>'+
-        '<span class="m-lbl">Add to Pay Period</span>'+
-        '<div style="background:var(--surface2);border:1px solid var(--border2);border-radius:4px;padding:6px 10px;margin-bottom:12px;">'+
-          (periodRows||'<div style="font-size:13px;color:var(--text-dim);">No matching periods found for due day '+(c.dueDay||1)+'</div>')+
-        '</div>'+
-        '<div class="m-actions">'+
-          '<button class="btn" onclick="closeModal()">Cancel</button>'+
-          '<button class="btn primary" data-cid="'+id+'" onclick="dcSavePay(this.dataset.cid)">💳 Apply Payment</button>'+
-        '</div>'+
-      '</div>'+
-    '</div>';
+  const ai=Math.max(0,S.periods.findIndex(p=>p.active)), bals=getRunningBals();
+  const opts=S.periods.slice(ai,ai+8).map(function(p,k){const b=bals[ai+k];return [p.id,(k?'':'This period · ')+fmtPeriodRange(p)+(b?' · ends at '+(b.end<0?'−':'')+fmtD(b.end):'')];}).concat([['','Already paid, just lower the balance']]);
+  document.getElementById('modal-root').innerHTML='<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal sm"><h2>Extra payment to '+esc(c.name)+'</h2>'+
+    '<div style="font-size:13px;color:var(--text-dim);margin-bottom:12px;line-height:1.5;">Balance '+fmtD(c.balance)+(cardTpl(c)?'. This is on top of your regular '+fmtD(cardPay(c))+' payment from Master.':'.')+'</div>'+
+    '<span class="m-lbl">Amount ($)</span><input class="m-input" id="dc-pay-amt" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00">'+
+    '<span class="m-lbl">When</span><select class="m-input" id="dc-pay-period" onchange="document.getElementById(\'dc-pay-note\').textContent=dcPayNote(this.value)">'+optHtml(opts,opts[0][0])+'</select>'+
+    '<div class="sch-note" id="dc-pay-note">'+dcPayNote('x')+'</div>'+
+    '<div class="m-actions"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" data-cid="'+id+'" onclick="dcSavePay(this.dataset.cid)">Save</button></div></div></div>';
+  setTimeout(function(){const e=document.getElementById('dc-pay-amt'); if(e)e.focus();},50);
 }
+function dcPayNote(v){ return v?'Adds a bill to that pay period. The card balance drops when you mark it paid.':'Lowers the card balance now. Your Heath balance and pay periods don\'t change.'; }
 function dcSavePay(id){
-  const c=DC.cards.find(c=>c.id===id);
-  const amt=parseFloat(document.getElementById('dc-pay-amt')?.value)||0;
-  const selectedPid=document.querySelector('input[name="dc-pay-period"]:checked')?.value;
-  if(c&&amt>0){
-    c.balance=Math.max(0,Math.round((c.balance-amt)*100)/100);
-    if(!c.scheduledPayments)c.scheduledPayments=[];
-    if(selectedPid){
-      const tp=S.periods.find(p=>p.id===selectedPid);
-      if(tp){
-        tp.bills.push({id:uid(),templateId:null,name:'CC Payment — '+c.name,amount:amt,day:c.dueDay||null,status:'upcoming',category:'fixed',tag:'cc-payment',url:c.url||''});
-        tp.bills.sort((a,b)=>(a.day||99)-(b.day||99));
-        persist();
-        c.scheduledPayments.push({periodId:selectedPid,periodLabel:fmtDs(tp.startDate)+' – '+fmtDs(tp.endDate),amount:amt,paid:false});
-      }
-    }
-    dcPersist();
-  }
-  closeModal();renderDebt();render();
+  const c=DC.cards.find(c=>c.id===id), amt=parseFloat(document.getElementById('dc-pay-amt')?.value)||0, pid=document.getElementById('dc-pay-period')?.value; if(!c){closeModal();return;}
+  if(!(amt>0)){ fieldErr('dc-pay-amt','Enter an amount.'); return; }
+  if(!pid){ c.balance=r2(Math.max(0,(c.balance||0)-amt)); dcPersist(); closeModal(); render(); return; }
+  closeModal(); addExtraPayment(pid,amt,id);
 }
-function dcRemovePayment(id,si){
-  var c=DC.cards.find(c=>c.id===id);if(!c||!c.scheduledPayments)return;
-  var sp=c.scheduledPayments[parseInt(si)];
-  if(sp){
-    var tp=S.periods.find(p=>p.id===sp.periodId);
-    if(tp){tp.bills=tp.bills.filter(function(b){return!(b.tag==='cc-payment'&&b.name.indexOf(c.name)>-1&&b.amount===sp.amount);});persist();}
-    c.scheduledPayments.splice(parseInt(si),1);
-    dcPersist();
-  }
-  renderDebt();render();
-}
+
+
 
 function openTrends(){
   var ai=S.periods.findIndex(function(p){return p.active;});
@@ -5284,7 +5289,7 @@ function syncApplyRemote(v){
     SYNC.localStamp=v.updatedAt||Date.now();
     localStorage.setItem('heath_sync_stamp',String(SYNC.localStamp));
     localStorage.setItem(STORAGE_KEY,JSON.stringify({balance:S.balance,templates:S.templates,periods:S.periods,subtitle:S.subtitle||'',settings:S.settings,incomes:S.incomes,piggies:S.piggies,xmas:S.xmas||null}));
-    localStorage.setItem(DC_KEY,JSON.stringify({cards:DC.cards}));
+    localStorage.setItem(DC_KEY,JSON.stringify({cards:DC.cards,strategy:DC.strategy,extra:DC.extra}));
     render();
   }finally{SYNC.applying=false;}
 }
@@ -5410,7 +5415,7 @@ dcPersist=function(){_origDcPersist();syncQueuePush();};
 window.addEventListener('beforeunload',function(){if(SYNC.debounce){clearTimeout(SYNC.debounce);syncPushNow();}});
 
 // ═══ SELF-UPDATE CHECK ═══
-var HEATH_BUILD="2026-12-23-THREEUP";
+var HEATH_BUILD="2026-12-23-DEBTLINK";
 function checkForUpdate(manual){
   try{
     fetch(location.pathname+'?u='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(txt){
