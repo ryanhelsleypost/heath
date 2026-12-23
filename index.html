@@ -114,13 +114,15 @@ body{background:var(--bg);color:var(--text);font-family:var(--mono);font-size:15
 .ms-need{padding:12px 14px;border:1px solid var(--amber-dim);border-radius:12px;background:var(--surface);font-size:14px;margin-top:12px;} .ms-need small{display:block;font-size:12px;color:var(--text-dim);margin-top:2px;}
 .ms-nb{display:flex;gap:8px;margin-top:10px;} .ms-nb .btn{flex:1;min-height:44px;}
 .ms-wrap{display:flex;align-items:stretch;} .ms-wrap .ms-row{flex:1;min-width:0;} .ms-list>.ms-wrap+*,.ms-list>*+.ms-wrap{border-top:1px solid var(--border);}
-.ms-ok{flex:0 0 64px;border:0;border-left:1px solid var(--border);background:transparent;color:var(--green);font:inherit;font-size:18px;cursor:pointer;} .ms-ok:active{background:var(--surface2);} .ms-ok small{display:block;font-size:10px;}
+.ms-ok.no,.ms-tagrow .btn.no{color:var(--text-dim);}
+.ms-ok{flex:0 0 44px;border:0;border-left:1px solid var(--border);background:transparent;color:var(--green);font:inherit;font-size:18px;cursor:pointer;} .ms-ok.no{color:var(--text-dim);} .ms-tagrow .btn.no{color:var(--text-dim);} .ms-ok:active{background:var(--surface2);} .ms-ok small{display:block;font-size:10px;}
 .ms-all{width:100%;min-height:44px;margin-bottom:12px;}
 .ms-tagrow{display:flex;align-items:center;gap:8px;min-height:58px;padding:7px 10px 7px 12px;font-size:14px;} .ms-tagrow+.ms-tagrow{border-top:1px solid var(--border);}
 .ms-tagrow .nm{flex:1;min-width:0;overflow-wrap:anywhere;} .ms-tagrow small{display:block;font-size:11.5px;color:var(--text-dim);} .ms-tagrow small.sg{color:var(--amber);text-align:right;}
 .ms-tagrow button.nm{border:0;background:transparent;color:var(--text);font:inherit;text-align:left;cursor:pointer;min-height:44px;padding:0;}
 .ms-tagrow select{font:inherit;font-size:16px;max-width:150px;min-height:44px;color:var(--green);background:transparent;border:0;text-align-last:right;cursor:pointer;} .ms-tagrow select option,.vw-pre option{color:var(--text);background:var(--surface);}
 .ms-tagrow .btn{min-width:44px;min-height:44px;color:var(--green);}
+@media(max-width:599px){.ms-tagrow:not(.inc){flex-wrap:wrap;row-gap:2px;} .ms-tagrow:not(.inc) .nm{flex:1 0 100%;} .ms-tagrow:not(.inc) select{flex:1;max-width:none;text-align-last:left;}}
 .vw-pre{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;}
 .vw-chip{min-height:40px;padding:0 14px;border:1px solid var(--border2);border-radius:20px;background:transparent;color:var(--text-mid);font:inherit;font-size:13px;cursor:pointer;} .vw-chip.on{background:var(--border2);color:var(--text);font-weight:600;}
 .vw-tot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:14px 0 8px;font-size:15px;font-weight:600;} .vw-tot b{font-size:24px;text-align:right;line-height:1.2;} .vw-tot small{display:block;font-size:12px;font-weight:400;color:var(--text-dim);}
@@ -2134,6 +2136,7 @@ function auRenderResults(){
 const BILL_TYPES=[['credit','Credit card','💳'],['home','Home','🏠'],['utilities','Utilities','💡'],['car','Car','🚗'],['fuel','Fuel','⛽'],['grocery','Grocery','🛒'],['food','Food (eating out)','🍔'],['shopping','Shopping','🛍️'],['subs','Subscriptions','📺'],['vacation','Vacation','✈️'],['holiday','Holiday','🎉'],['gifts','Gifts & birthdays','🎁'],['family','Family','👪'],['pets','Pets','🐾'],['medical','Medical','🩺'],['fun','Fun','🎟️'],['other','Other','💲']];
 const ICON_TYPE={electric:'utilities',gas:'utilities',water:'utilities',internet:'utilities',home:'home',car:'car',insurance:'car',cc:'credit',food:'food',medical:'medical',subs:'subs',kids:'family',pets:'pets',travel:'vacation',christmas:'holiday'};
 function typeDef(k){ return BILL_TYPES.find(function(t){return t[0]===k;})||null; }
+const NO_TYPE=['none','No type'];
 function typeLabel(k){ const d=typeDef(k); return d?d[1]:'No type'; }
 function savedTag(b,f){ if(b[f]) return b[f]; const t=billTpl(b); return (t&&t[f])||''; }
 function guessType(b){
@@ -2167,7 +2170,8 @@ function billType(b){ return savedTag(b,'type')||guessType(b); }
 function autoIcon(name){ return /christmas|xmas/i.test(name||'')?'christmas':''; }
 function billTypeIcon(b){
   const raw=billIconKey(b), ty=savedTag(b,'type');
-  if(raw&&raw!=='misc'&&(!ty||ICON_TYPE[raw]===ty)&&!(billType(b)==='fuel')) return billIconHtml(raw);
+  if(ty!=='none'&&raw&&raw!=='misc'&&(!ty||ICON_TYPE[raw]===ty)&&!(billType(b)==='fuel')) return billIconHtml(raw);
+  if(ty==='none') return raw?billIconHtml(raw):'';
   const d=typeDef(ty||guessType(b)); return d?'<span class="bill-ico" title="'+esc(d[1])+'">'+d[2]+'</span>':'';
 }
 // People: names already in the ledger ("X Income", "X's birthday", who edited what) until the list is edited by hand
@@ -2198,7 +2202,7 @@ function optHtml(opts,cur){ return opts.map(function(o){return '<option value="'
 function tagSet(id,k,v){ const m=TG[id]; if(!m)return; if(v==='+') v=addTagOption(k==='trip'?'trips':'people'); m[k]=v; if(k==='type') m.guess=false; const el=document.getElementById('tag-'+id); if(el) el.innerHTML=tagInner(id); }
 function tagInner(id){
   const m=TG[id], row=function(l,k,opts){return '<label class="sch-row"><span>'+l+'</span><select onchange="tagSet(\''+id+'\',\''+k+'\',this.value)">'+optHtml(opts,m[k])+'</select></label>';};
-  const ty=BILL_TYPES.map(function(t){return [t[0],t[1]];}); if(!m.type) ty.unshift(['','Pick for me']);
+  const ty=BILL_TYPES.map(function(t){return [t[0],t[1]];}).concat([NO_TYPE]); if(!m.type) ty.unshift(['','Pick for me']);
   return '<div class="sch-rows">'+row('Type'+(m.guess&&m.type?' <small class="sg">suggested</small>':''),'type',ty)+
     row('Trip or event','trip',[['','None']].concat(tagTrips().map(function(x){return [x,x];}),[['+','New…']]))+
     row('Spent on','who',[['','No one specific']].concat(tagPeople().map(function(x){return [x,x];}),[['+','Add someone…']]))+'</div>';
@@ -2210,7 +2214,7 @@ function oftenLabel(kind,o){ return kind==='yearly'?'Yearly':kind==='once'?'One 
 function billChips(b,skip){
   const t=billTpl(b), ty=savedTag(b,'type'), g=billType(b), trip=savedTag(b,'trip'), who=savedTag(b,'who');
   return (skip==='often'?'':chip(oftenLabel(billKind(b),t||b)))+(t&&t.end?chip('Ends '+endLabel(t.end)):'')+
-    (skip==='type'?'':chip(typeLabel(g),'ty'+(ty?'':' sug'),TYPE_HUE[g],ty?'':'Suggested type'))+(trip?chip(trip,'trip'):'')+(who?chip(who,'who','','Spent on '+who):'');
+    (skip==='type'||g==='none'?'':chip(typeLabel(g),'ty'+(ty?'':' sug'),TYPE_HUE[g],ty?'':'Suggested type'))+(trip?chip(trip,'trip'):'')+(who?chip(who,'who','','Spent on '+who):'');
 }
 function incomeChips(kind,o,tag,guess,end){ return chip(oftenLabel(kind,o))+(end?chip('Ends '+endLabel(end)):'')+chip(incTagLabel(tag||guess),'ty'+(tag?'':' sug'),150,tag?'':'Suggested tag'); }
 function writeTags(o,m){ ['type','trip','who'].forEach(function(f){ if(m[f]) o[f]=m[f]; else delete o[f]; }); }
@@ -2241,7 +2245,7 @@ function untaggedGroups(){
   (S.templates||[]).forEach(function(t){ if(!t.type&&t.recurrence!=='one-off'){ const ex=Object.assign({templateId:t.id},t); g['t:'+t.id]={key:'t:'+t.id,name:t.name,amt:t.amount,sub:schedLabel(t),guess:guessType(ex)}; } });
   S.periods.forEach(function(p){p.bills.forEach(function(b){
     if(billTpl(b)||b.type||!(b.amount>0)) return; const k='n:'+(b.name||'').trim().toLowerCase();
-    if(!g[k]) g[k]={key:k,name:b.name,amt:0,sub:fmtPeriodRange(p),guess:guessType(b)}; else if(!seen[k]) seen[k]=1; g[k].amt+=b.amount; if(seen[k])g[k].sub='One time, more than once';
+    if(!g[k]) g[k]={key:k,name:b.name,amt:0,sub:fmtPeriodRange(p),guess:guessType(b)}; g[k].amt+=b.amount; seen[k]=(seen[k]||0)+1; if(seen[k]>1)g[k].sub=seen[k]+' separate bills';
   });});
   return Object.keys(g).map(function(k){return g[k];}).sort(function(a,b){return (a.guess==='other'?0:1)-(b.guess==='other'?0:1)||(a.key[0]==='t'?0:1)-(b.key[0]==='t'?0:1)||b.amt-a.amt;});
 }
@@ -2265,9 +2269,9 @@ function reviewHtml(){
   const L=untaggedGroups(); if(!L.length){ MS.review=false; return ''; }
   const sure=L.filter(function(g){return g.guess!=='other';}).length;
   return '<div class="ms-top"><div class="fc-title">Needs a tag</div><button class="btn" onclick="MS.review=false;renderMaster();window.scrollTo(0,0)">Done</button></div>'+
-    '<div class="fc-note ms-n">'+(sure?'Change any that are wrong, then approve the rest. ':'')+'Heath couldn\'t place the ones marked Other. Pick a type, or tap ✓ to leave it as Other.</div>'+
+    '<div class="fc-note ms-n">'+(sure?'Change any that are wrong, then approve the rest. ':'')+'Heath couldn\'t place the ones marked Other. Tap ✓ to approve, or ✕ to leave a bill with no type.</div>'+
     (sure?'<button class="btn primary ms-all" onclick="confirmAllTypes()">✓ Approve '+(sure===L.length?'all ':'')+sure+' suggestion'+(sure===1?'':'s')+'</button>':'')+
-    '<div class="ms-list">'+L.map(function(g){ const k=esc(g.key); return '<div class="ms-tagrow"><span class="nm">'+esc(g.name)+'<small>'+fmtD(g.amt)+' · '+esc(g.sub)+'</small></span><select data-k="'+k+'" aria-label="Type for '+esc(g.name)+'" onchange="confirmType(this.dataset.k,this.value)">'+optHtml(BILL_TYPES,g.guess)+'</select><button class="btn sm" data-k="'+k+'" aria-label="Accept '+esc(g.name)+'" onclick="confirmType(this.dataset.k,this.previousElementSibling.value)">✓</button></div>'; }).join('')+'</div>';
+    '<div class="ms-list">'+L.map(function(g){ const k=esc(g.key); return '<div class="ms-tagrow"><span class="nm">'+esc(g.name)+'<small>'+fmtD(g.amt)+' · '+esc(g.sub)+'</small></span><select data-k="'+k+'" aria-label="Type for '+esc(g.name)+'" onchange="confirmType(this.dataset.k,this.value)">'+optHtml(BILL_TYPES,g.guess)+'</select><button class="btn sm no" data-k="'+k+'" aria-label="No type for '+esc(g.name)+'" title="No type, stop asking" onclick="confirmType(this.dataset.k,\'none\')">✕</button><button class="btn sm" data-k="'+k+'" aria-label="Accept '+esc(g.name)+'" onclick="confirmType(this.dataset.k,this.parentNode.querySelector(\'select\').value)">✓</button></div>'; }).join('')+'</div>';
 }
 
 // ── Master › Income ──
@@ -2324,7 +2328,7 @@ function renderViews(){
   const el=document.getElementById('tab-mviews'); if(!el) return;
   const L=viewItems(), sum=function(l){return l.reduce(function(s,x){return s+x.amt;},0);}, tot=sum(L), y0=new Date().getFullYear(), yr=VW.when.length===4;
   const row=function(l,k,opts,cur){return '<label class="sch-row"><span>'+l+'</span><select onchange="viewSet(\''+k+'\',this.value)">'+optHtml(opts,cur)+'</select></label>';};
-  const typeOpts=[['','All types']].concat(BILL_TYPES.map(function(t){return [t[0],t[1]];})); let tcur=VW.types[0]||'';
+  const typeOpts=[['','All types']].concat(BILL_TYPES.map(function(t){return [t[0],t[1]];}),[NO_TYPE]); let tcur=VW.types[0]||'';
   if(VW.types.length>1){ tcur='*'; typeOpts.unshift(['*',VW.types.map(typeLabel).join(' + ')]); }
   const preset=VIEW_PRESETS.find(function(p){return p.k===VW.k;}), title=preset?preset.l:(VW.trip||(VW.types.length?VW.types.map(typeLabel).join(' + '):'All bills'))+(VW.who?' · '+VW.who:'');
   const whenOpts=[['3','Next 3 months'],['6','Next 6 months'],['12','Next 12 months']]; for(let y=y0;y<=y0+3;y++) whenOpts.push([String(y),'All of '+y]);
@@ -2390,7 +2394,7 @@ function renderMaster(){
     if(t.autopay) bits.push('Autopay'); if(t.payMethod) bits.push('via '+t.payMethod);
     const drift=x.next&&!isY(x)&&Math.round(x.next.b.amount)!==Math.round(t.amount||0)?'Next one is '+fmtD(x.next.b.amount)+' ('+fmtDs(x.next.p.startDate)+' period)':'';
     const main='<button class="ms-row" onclick="editTemplate('+x.i+')"><span class="nm">'+billTypeIcon(Object.assign({templateId:t.id},t))+esc(t.name)+(bits.length?'<small>'+esc(bits.join(' · '))+'</small>':'')+(drift?'<small class="warn">'+drift+'</small>':'')+'<span class="tgs">'+billChips(Object.assign({templateId:t.id},t),byType?'type':'often')+'</span></span><span class="v">'+fmtD(t.amount||0)+(isY(x)?'':'<small>'+fmtD(tplPerYear(t))+' a year</small>')+'</span><span class="ch" aria-hidden="true">›</span></button>';
-    return t.type?main:'<div class="ms-wrap">'+main+'<button class="ms-ok" data-k="t:'+esc(t.id)+'" aria-label="Approve '+esc(typeLabel(tyOf(x)))+' for '+esc(t.name)+'" onclick="confirmType(this.dataset.k,\''+tyOf(x)+'\')">✓<small>Approve</small></button></div>';
+    return t.type?main:'<div class="ms-wrap">'+main+'<button class="ms-ok no" data-k="t:'+esc(t.id)+'" aria-label="No type for '+esc(t.name)+'" title="No type, stop asking" onclick="confirmType(this.dataset.k,\'none\')">✕</button><button class="ms-ok" data-k="t:'+esc(t.id)+'" aria-label="Approve '+esc(typeLabel(tyOf(x)))+' for '+esc(t.name)+'" onclick="confirmType(this.dataset.k,\''+tyOf(x)+'\')">✓</button></div>';
   };
   const group=function(title,list,note,cls){ if(!list.length)return ''; return '<section class="ms-group"><div class="ms-h"><span>'+title+'</span><span>'+(cls==='off'?list.length:fmtD(yr(list)/12)+' a month')+'</span></div>'+(note?'<div class="fc-note ms-n">'+note+'</div>':'')+'<div class="ms-list'+(cls?' '+cls:'')+'">'+list.map(row).join('')+'</div></section>'; };
   const Y=yr(live), un=untaggedGroups().length;
@@ -2399,10 +2403,10 @@ function renderMaster(){
   el.innerHTML='<div class="ms-top"><div class="fc-title">Repeating bills</div><button class="btn primary" onclick="editTemplate(-1)">＋ Add bill</button></div>'+
     '<div class="fc-card ms-sum"><div><b>'+fmtD(Y/12)+'</b><span>a month on average</span></div><div><b>'+fmtD(Y)+'</b><span>a year</span></div><div><b>'+live.length+'</b><span>bills</span></div></div>'+
     '<div class="fc-note ms-n">If a bill is on this list, it keeps coming until you stop it or give it an end. If it isn\'t, it won\'t come back. Tap one to change it.</div>'+
-    (un?(function(){const sure=untaggedGroups().filter(function(g){return g.guess!=='other';}).length;return '<div class="ms-need"><b>'+un+' bill'+(un===1?' needs':'s need')+' a tag</b><small>Heath has a suggestion for '+(sure===un?'each':sure)+'. Dashed tags below aren\'t approved yet. This count includes one-time bills.</small><div class="ms-nb">'+(sure?'<button class="btn primary" onclick="confirmAllTypes()">✓ Approve '+(sure===un?'all ':'')+sure+'</button>':'')+'<button class="btn" onclick="MS.review=true;renderMaster();window.scrollTo(0,0)">Review one by one</button></div></div>';})():'')+
+    (un?(function(){const sure=untaggedGroups().filter(function(g){return g.guess!=='other';}).length;return '<div class="ms-need"><b>'+un+' bill'+(un===1?' needs':'s need')+' a tag</b><small>Heath has a suggestion for '+(sure===un?'each':sure)+'. Dashed tags below aren\'t approved yet: ✓ approves, ✕ means no type. This count includes one-time bills.</small><div class="ms-nb">'+(sure?'<button class="btn primary" onclick="confirmAllTypes()">✓ Approve '+(sure===un?'all ':'')+sure+'</button>':'')+'<button class="btn" onclick="MS.review=true;renderMaster();window.scrollTo(0,0)">Review one by one</button></div></div>';})():'')+
     '<div class="seg" role="group" style="margin-top:14px;">'+[['when','By schedule'],['type','By type']].map(function(o){return '<button class="seg-b'+(MS.by===o[0]?' on':'')+'" aria-pressed="'+(MS.by===o[0])+'" onclick="MS.by=\''+o[0]+'\';renderMaster()">'+o[1]+'</button>';}).join('')+'</div>'+
     group('Not in any pay period',off,'These are on your list, but no upcoming pay period has them. Stop them, or tap and save a new schedule to put them back.','off')+
-    (byType?BILL_TYPES.map(function(t){return {t:t,l:live.filter(function(x){return tyOf(x)===t[0];}).sort(function(a,b){return tplPerYear(b.t)-tplPerYear(a.t);})};}).filter(function(q){return q.l.length;}).sort(function(a,b){return yr(b.l)-yr(a.l);}).map(function(q){return group(q.t[2]+' '+q.t[1],q.l);}).join(''):
+    (byType?BILL_TYPES.concat([['none','No type','']]).map(function(t){return {t:t,l:live.filter(function(x){return tyOf(x)===t[0];}).sort(function(a,b){return tplPerYear(b.t)-tplPerYear(a.t);})};}).filter(function(q){return q.l.length;}).sort(function(a,b){return yr(b.l)-yr(a.l);}).map(function(q){return group((q.t[2]+' '+q.t[1]).trim(),q.l);}).join(''):
     group('Every paycheck',live.filter(isP).sort(by(function(t){return -(t.amount||0);})))+
     group('Weekly',live.filter(isW).sort(by(function(t){return t.weekday||0;})))+
     group('Monthly',live.filter(function(x){return !isY(x)&&!isW(x)&&!isP(x);}).sort(by(function(t){return t.day*1e6-(t.amount||0);})))+
@@ -5194,7 +5198,7 @@ dcPersist=function(){_origDcPersist();syncQueuePush();};
 window.addEventListener('beforeunload',function(){if(SYNC.debounce){clearTimeout(SYNC.debounce);syncPushNow();}});
 
 // ═══ SELF-UPDATE CHECK ═══
-var HEATH_BUILD="2026-12-22-APPROVE";
+var HEATH_BUILD="2026-12-22-DENY";
 function checkForUpdate(manual){
   try{
     fetch(location.pathname+'?u='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(txt){
