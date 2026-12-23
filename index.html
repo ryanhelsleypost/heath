@@ -3964,22 +3964,23 @@ function suggestLinks(){ // {cardId: templateId}, best matches first, one bill p
       if(s&&t.day===c.dueDay) s+=1; if(s&&c.minPayment&&Math.abs(t.amount-c.minPayment)<=c.minPayment*.2) s+=1; if(s>=3) P.push({c:c.id,t:t.id,s:s}); }); });
   const out={}, took={}; P.sort(function(a,b){return b.s-a.s;}).forEach(function(x){ if(!out[x.c]&&!took[x.t]){ out[x.c]=x.t; took[x.t]=1; } }); return out;
 }
-var DL={}; // edits in the connect panel before they're confirmed
+var DL={}; // only what was picked in the connect panel; everything else is read live from the card, so a type set on the card is never overwritten
+function dlPick(id,k,v){ (DL[id]=DL[id]||{})[k]=v; if(k==='t') renderDebt(); }
+function dlFor(c,sg){ const e=DL[c.id]||{}; return {t:e.t!==undefined?e.t:(sg[c.id]||''),k:e.k||c.kind||(cardApr(c)<=6?'plan':'revolving')}; }
 function connectHtml(){
   const L=DC.cards.filter(function(c){return !c.tplId&&!c.noLink;}); if(!L.length||!(S.templates||[]).length) return ''; const sg=suggestLinks();
-  L.forEach(function(c){ if(!DL[c.id]) DL[c.id]={t:sg[c.id]||'',k:c.kind||(cardApr(c)<=6?'plan':'revolving')}; });
   return '<div class="ms-need dl"><b>Connect '+(L.length===1?'this card':'your '+L.length+' cards')+' to '+(L.length===1?'its bill':'their bills')+' in Master</b><small>Master sets the payment and due day. Marking that bill paid will lower the card\'s balance. Bills you\'ve already paid don\'t count.</small>'+
-    L.map(function(c){ const e=DL[c.id], t=e.t?S.templates.find(function(x){return x.id===e.t;}):null;
+    L.map(function(c){ const e=dlFor(c,sg), t=e.t?S.templates.find(function(x){return x.id===e.t;}):null;
       return '<div class="dl-row"><div class="nm">'+esc(c.name)+'<small>'+fmtD(c.balance)+' at '+cardApr(c)+'%'+(t&&c.minPayment&&Math.round(t.amount)!==Math.round(c.minPayment)?' · payment here is '+fmtD(c.minPayment)+', Master says '+fmtD(t.amount):'')+'</small></div>'+
-        '<select aria-label="Master bill for '+esc(c.name)+'" onchange="DL[\''+c.id+'\'].t=this.value;renderDebt()">'+optHtml([['','Not in Master']].concat(cardBillOptions(c)),e.t)+'</select>'+
-        '<select aria-label="Type for '+esc(c.name)+'" onchange="DL[\''+c.id+'\'].k=this.value">'+optHtml([['revolving','Active card'],['plan','Closed, payoff plan']],e.k)+'</select></div>'; }).join('')+
+        '<select aria-label="Master bill for '+esc(c.name)+'" onchange="dlPick(\''+c.id+'\',\'t\',this.value)">'+optHtml([['','Not in Master']].concat(cardBillOptions(c)),e.t)+'</select>'+
+        '<select aria-label="Type for '+esc(c.name)+'" onchange="dlPick(\''+c.id+'\',\'k\',this.value)">'+optHtml([['revolving','Active card'],['plan','Closed, payoff plan']],e.k)+'</select></div>'; }).join('')+
     '<div class="ms-nb"><button class="btn primary" onclick="confirmLinks()">Connect '+(L.length===1?'it':'all '+L.length)+'</button></div></div>';
 }
 function setCardLink(c,tid){ if(tid) DC.cards.forEach(function(x){ if(x!==c&&x.tplId===tid){ delete x.tplId; x.noLink=true; } }); if(tid){ c.tplId=tid; delete c.noLink; } else { delete c.tplId; c.noLink=true; } delete c.keepBill; }
 function confirmLinks(){
-  const L=DC.cards.filter(function(c){return !c.tplId&&!c.noLink;}), seen={};
-  for(const c of L){ const t=DL[c.id]&&DL[c.id].t; if(t&&seen[t]){ alert('Two cards are set to the same Master bill ("'+S.templates.find(function(x){return x.id===t;}).name+'"). Pick a different one for '+c.name+'.'); return; } if(t)seen[t]=1; }
-  L.forEach(function(c){ const e=DL[c.id]||{t:'',k:'revolving'}; c.kind=e.k; setCardLink(c,e.t); }); DL={}; dcPersist(); render();
+  const L=DC.cards.filter(function(c){return !c.tplId&&!c.noLink;}), seen={}, sg=suggestLinks(), pick={}; L.forEach(function(c){pick[c.id]=dlFor(c,sg);});
+  for(const c of L){ const t=pick[c.id].t; if(t&&seen[t]){ alert('Two cards are set to the same Master bill ("'+S.templates.find(function(x){return x.id===t;}).name+'"). Pick a different one for '+c.name+'.'); return; } if(t)seen[t]=1; }
+  L.forEach(function(c){ const e=pick[c.id]; c.kind=e.k; setCardLink(c,e.t); }); DL={}; dcPersist(); render();
 }
 function cardSetLink(id,tid){ const c=DC.cards.find(function(x){return x.id===id;}); if(c){ setCardLink(c,tid); dcPersist(); render(); } }
 
@@ -4152,7 +4153,7 @@ function renderDebt(){
 }
 
 function dcToggle(id){const c=DC.cards.find(c=>c.id===id);if(c){c.open=!c.open;dcPersist();renderDebt();}}
-function dcUpdate(id,field,val){const c=DC.cards.find(c=>c.id===id);if(c&&c[field]!==val){c[field]=val;dcPersist();renderDebt();}}
+function dcUpdate(id,field,val){const c=DC.cards.find(c=>c.id===id);if(c&&c[field]!==val){c[field]=val;if((field==='kind'||field==='apr')&&DL[id])delete DL[id].k;dcPersist();renderDebt();}}
 function dcUpdateUrl(id,val){
   const c=DC.cards.find(c=>c.id===id);if(!c)return;
   let u=(val||'').trim();
@@ -5415,7 +5416,7 @@ dcPersist=function(){_origDcPersist();syncQueuePush();};
 window.addEventListener('beforeunload',function(){if(SYNC.debounce){clearTimeout(SYNC.debounce);syncPushNow();}});
 
 // ═══ SELF-UPDATE CHECK ═══
-var HEATH_BUILD="2026-12-23-DEBTLINK";
+var HEATH_BUILD="2026-12-23-KEEPTYPE";
 function checkForUpdate(manual){
   try{
     fetch(location.pathname+'?u='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(txt){
