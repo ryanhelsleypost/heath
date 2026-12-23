@@ -103,6 +103,19 @@ body{background:var(--bg);color:var(--text);font-family:var(--mono);font-size:15
 .ms-row .nm{flex:1;min-width:0;overflow-wrap:anywhere;} .ms-row .v{text-align:right;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums;}
 .ms-row small{display:block;font-size:11.5px;font-weight:400;color:var(--text-dim);} .ms-row small.warn{color:var(--amber);}
 .ms-row .ch{color:var(--text-dim);font-size:18px;}
+.sg{font-size:11px;color:var(--amber);font-weight:400;}
+.ms-need{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:56px;padding:8px 14px;border:1px solid var(--amber-dim);border-radius:12px;background:var(--surface);color:var(--text);font:inherit;font-size:14px;text-align:left;cursor:pointer;margin-top:12px;}
+.ms-need small{display:block;font-size:12px;color:var(--text-dim);} .ms-need .ch{color:var(--green);white-space:nowrap;}
+.ms-all{width:100%;min-height:44px;margin-bottom:12px;}
+.ms-tagrow{display:flex;align-items:center;gap:8px;min-height:58px;padding:7px 10px 7px 12px;font-size:14px;} .ms-tagrow+.ms-tagrow{border-top:1px solid var(--border);}
+.ms-tagrow .nm{flex:1;min-width:0;overflow-wrap:anywhere;} .ms-tagrow small{display:block;font-size:11.5px;color:var(--text-dim);} .ms-tagrow small.sg{color:var(--amber);text-align:right;}
+.ms-tagrow button.nm{border:0;background:transparent;color:var(--text);font:inherit;text-align:left;cursor:pointer;min-height:44px;padding:0;}
+.ms-tagrow select{font:inherit;font-size:16px;max-width:150px;min-height:44px;color:var(--green);background:transparent;border:0;text-align-last:right;cursor:pointer;} .ms-tagrow select option,.vw-pre option{color:var(--text);background:var(--surface);}
+.ms-tagrow .btn{min-width:44px;min-height:44px;color:var(--green);}
+.vw-pre{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;}
+.vw-chip{min-height:40px;padding:0 14px;border:1px solid var(--border2);border-radius:20px;background:transparent;color:var(--text-mid);font:inherit;font-size:13px;cursor:pointer;} .vw-chip.on{background:var(--border2);color:var(--text);font-weight:600;}
+.vw-tot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:14px 0 8px;font-size:15px;font-weight:600;} .vw-tot b{font-size:24px;text-align:right;line-height:1.2;} .vw-tot small{display:block;font-size:12px;font-weight:400;color:var(--text-dim);}
+#tab-mviews a{color:var(--green);}
 .fc-acts{display:flex;gap:6px;justify-content:flex-end;}
 @media(min-width:600px){.fc-row.act .fc-acts{min-width:176px;}}
 @media(max-width:599px){.fc-row.act{flex-wrap:wrap;row-gap:6px;padding:9px 0;}.fc-row.act .nm{flex:1 1 60%;}.fc-row.act .fc-acts{flex:1 0 100%;}}
@@ -324,12 +337,14 @@ body.theme-mint { --bg:#eef7f0; --surface:#ffffff; --surface2:#dfeee3; --border:
   <div class="tab-bar">
     <button class="tab-btn active" id="tab-btn-periods" onclick="setTab('periods')">Pay Periods</button>
     <button class="tab-btn" id="tab-btn-forecast" onclick="openGroup('forecast')">Forecast</button>
-    <button class="tab-btn" id="tab-btn-master" onclick="setTab('master')">Master</button>
+    <button class="tab-btn" id="tab-btn-master" onclick="openGroup('master')">Master</button>
     <button class="tab-btn" id="tab-btn-extras" onclick="openGroup('extras')">Extras</button>
   </div>
   <div id="sub-bar" style="display:none"></div>
   <div id="tab-periods"></div>
   <div id="tab-master" style="display:none"></div>
+  <div id="tab-mincome" style="display:none"></div>
+  <div id="tab-mviews" style="display:none"></div>
   <div id="tab-debt" style="display:none"></div>
   <div id="tab-piggy" style="display:none"></div>
   <div id="tab-xmas" style="display:none"></div>
@@ -1385,7 +1400,7 @@ function dropPaidYearRepeats(t){
 }
 function firstSeriesPeriod(t,from){ return S.periods.find(function(p,i){return i>=from&&seriesDates(t,p.startDate,p.endDate).length;})||null; }
 function tplFromBill(b,p){
-  return {id:b.templateId||uid(),name:b.name,amount:b.amount,day:b.day==null?null:b.day,weekday:b.weekday==null?null:b.weekday,month:null,recurrence:b.recurrence||'recurring',category:b.category||'fixed',tag:b.tag||'',autopay:!!b.autopay,url:b.url||'',icon:b.icon||'',payMethod:b.payMethod||'',active:true,start:p.startDate};
+  return {id:b.templateId||uid(),name:b.name,amount:b.amount,day:b.day==null?null:b.day,weekday:b.weekday==null?null:b.weekday,month:null,recurrence:b.recurrence||'recurring',category:b.category||'fixed',tag:b.tag||'',autopay:!!b.autopay,url:b.url||'',icon:b.icon||'',payMethod:b.payMethod||'',active:true,start:p.startDate,type:b.type||'',trip:b.trip||'',who:b.who||''};
 }
 // Month a yearly bill sits in, read from its period
 function yearlyMonthOf(b,p){ const d=b.day?seriesDates({recurrence:'recurring',day:b.day},p.startDate,p.endDate)[0]:null; return (d||new Date(p.startDate+'T00:00:00')).getMonth(); }
@@ -1507,12 +1522,17 @@ function fcIgnore(yr,name,on){
   const list=(S.settings.fcIgnore||[]).filter(function(x){return x!==k;}); if(on)list.push(k);
   S.settings.fcIgnore=list; persist(); renderForecast();
 }
-function fcData(){
-  const y0=new Date().getFullYear(), yEnd=y0+3, last=S.periods[S.periods.length-1]; if(!last) return null;
-  const virt=[]; let next=fmtDate(addDays(new Date(last.endDate+'T00:00:00'),1));
+// Every pay period through the end of year+3: the real ones, then read-only continuations
+function fcPeriods(){
+  const yEnd=new Date().getFullYear()+3, last=S.periods[S.periods.length-1], virt=[]; if(!last) return [];
+  let next=fmtDate(addDays(new Date(last.endDate+'T00:00:00'),1));
   while(next<=yEnd+'-12-31'){ const g=genPeriods(1,next)[0]; g.virtual=true; virt.push(g); next=fmtDate(addDays(new Date(g.endDate+'T00:00:00'),1)); }
   if(virt.length) fillNewPeriods(virt,carrySeries());
-  const all=S.periods.concat(virt), Y={}, rows={};
+  return S.periods.concat(virt);
+}
+function fcData(){
+  const y0=new Date().getFullYear(), yEnd=y0+3, last=S.periods[S.periods.length-1]; if(!last) return null;
+  const all=fcPeriods(), Y={}, rows={};
   for(let y=y0;y<=yEnd;y++) Y[y]={in:0,repeats:0,yearly:0,once:0,end:null};
   function add(sec,name,label,d,amt,ref){
     const y=d.getFullYear(); if(!Y[y]||!amt) return;
@@ -2076,7 +2096,7 @@ function auRenderResults(){
       var nCl=g.insts.filter(function(x){return x.b.status==='cleared';}).length;
       var altNames=Object.keys(g.names).filter(function(n){return n!==g.name;});
       var tpl=g.insts.some(function(x){return x.b.templateId;});
-      var ico=billIconHtml(billIconKey(g.insts[0].b));
+      var ico=billTypeIcon(g.insts[0].b);
       h+='<div style="background:var(--surface);border:1px solid '+(pat.warn.length?'var(--amber)':'var(--border)')+';border-radius:8px;margin-bottom:6px;">'+
         '<div data-k="'+esc(g.key)+'" onclick="auToggle(this.dataset.k)" style="cursor:pointer;padding:9px 12px;">'+
           '<div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline;">'+
@@ -2098,11 +2118,210 @@ function auRenderResults(){
   el.innerHTML=h;
 }
 
+// ═══ TAGS (build 2026-12-22-TAGS) ═══
+// Bills carry: how often (the schedule), one type, and optionally a trip/event and a person. Income carries one income tag.
+// A series keeps its tags on the template; one-time bills keep their own. Nothing here ever changes an amount or a date.
+// A bill without a saved type still shows up in views under a suggested one (guessType) until someone confirms it.
+const BILL_TYPES=[['credit','Credit card','💳'],['home','Home','🏠'],['utilities','Utilities','💡'],['car','Car','🚗'],['fuel','Fuel','⛽'],['grocery','Grocery','🛒'],['food','Food (eating out)','🍔'],['shopping','Shopping','🛍️'],['subs','Subscriptions','📺'],['vacation','Vacation','✈️'],['holiday','Holiday','🎉'],['gifts','Gifts & birthdays','🎁'],['family','Family','👪'],['pets','Pets','🐾'],['medical','Medical','🩺'],['fun','Fun','🎟️'],['other','Other','💲']];
+const ICON_TYPE={electric:'utilities',gas:'utilities',water:'utilities',internet:'utilities',home:'home',car:'car',insurance:'car',cc:'credit',food:'food',medical:'medical',subs:'subs',kids:'family',pets:'pets',travel:'vacation',christmas:'holiday'};
+function typeDef(k){ return BILL_TYPES.find(function(t){return t[0]===k;})||null; }
+function typeLabel(k){ const d=typeDef(k); return d?d[1]:'No type'; }
+function savedTag(b,f){ if(b[f]) return b[f]; const t=billTpl(b); return (t&&t[f])||''; }
+function guessType(b){
+  const n=(b.name||'').toLowerCase(), t=billTpl(b), tag=b.tag||(t&&t.tag)||'', ic=billIconKey(b), has=function(re){return re.test(n);};
+  if(tag==='cc-payment'||has(/^cc |credit card/)) return 'credit';
+  if(tag==='vacation') return 'vacation';
+  if(tag==='quickspend-food') return 'food';
+  if(tag==='ring') return 'shopping';
+  if(has(/birthday|b-?day|\bgifts?\b/)) return 'gifts';
+  if(has(/christmas|xmas|thanksgiving|\bfeast\b|easter|halloween|hanukkah|cookie/)) return 'holiday';
+  if(ic==='cc') return 'credit';
+  if(has(/grocer/)) return 'grocery';
+  if(has(/^(gas|fuel|gas\/fuel)$|gasoline/)) return 'fuel';
+  if(has(/magic key|annual pass|tickets?\b|\btix\b|concert|theat|hamilton|party|movie/)) return 'fun';
+  if(has(/cruise|\bdcl\b|\bwdw\b|\bdvc\b|disney|\btrip\b|hotel|flight|airbnb|vacation|vacay|excursion|lightning lane|car rental/)) return 'vacation';
+  if(ic&&ICON_TYPE[ic]) return ICON_TYPE[ic];
+  if(has(/capital one|\bcap ?1\b|\bchase\b|discover|\bamex\b/)) return 'credit';
+  if(has(/icloud|apple storage|netflix|hulu|spotify|streaming|subscription|youtube/)) return 'subs';
+  if(has(/tesla|toyota|honda|car\b|auto\b|boat|dmv|registration|tires?\b/)) return 'car';
+  if(has(/\brent\b|mortgage|storage|\bhoa\b/)) return 'home';
+  if(has(/electric|water|internet|phone|\bcell\b|socal ?gas|gas co|trash|sewer/)) return 'utilities';
+  if(has(/\bpet\b|\bdog\b|\bcat\b|\bvet\b/)) return 'pets';
+  if(has(/doctor|dentist|medical|pharmacy|hospital|copay/)) return 'medical';
+  if(has(/amazon|target|walmart|costco|\bapple\b|\brsv/)) return 'shopping';
+  if(has(/restaurant|eating out|lunch|dinner|food/)) return 'food';
+  if(has(/elder|\bmom\b|\bdad\b|allowance|daycare|school/)||tagPeople().some(function(p){return p!=='Family'&&new RegExp('\\b'+p.toLowerCase()+'\\b').test(n);})) return 'family';
+  if(has(/\bring\b/)) return 'shopping';
+  return 'other';
+}
+function billType(b){ return savedTag(b,'type')||guessType(b); }
+function autoIcon(name){ return /christmas|xmas/i.test(name||'')?'christmas':''; }
+function billTypeIcon(b){
+  const raw=billIconKey(b), ty=savedTag(b,'type');
+  if(raw&&raw!=='misc'&&(!ty||ICON_TYPE[raw]===ty)&&!(billType(b)==='fuel')) return billIconHtml(raw);
+  const d=typeDef(ty||guessType(b)); return d?'<span class="bill-ico" title="'+esc(d[1])+'">'+d[2]+'</span>':'';
+}
+// People: names already in the ledger ("X Income", "X's birthday", who edited what) until the list is edited by hand
+function tagPeople(){
+  if(S.settings&&S.settings.people&&S.settings.people.length) return S.settings.people;
+  const seen={}, add=function(n){ n=(n||'').trim(); if(n.length<3||/^(additional|other|extra|second|new|the|family|side|mom|dad)$/i.test(n)) return; n=n[0].toUpperCase()+n.slice(1).toLowerCase(); seen[n]=1; };
+  S.periods.forEach(function(p){
+    p.bills.forEach(function(b){ (b._history||[]).forEach(function(h){ if(h.who&&/^[A-Za-z]+$/.test(h.who)) add(h.who); }); const m=/^([A-Za-z]+)(?:['’]s)? (?:birthday|bday|b-day)\b/i.exec(b.name||''); if(m) add(m[1]); });
+    (p.additionalIncome||[]).forEach(function(a){ const m=/^([A-Za-z]+)(?:['’]s)? (?:income|paycheck|check|fees|salary)\b/i.exec(a.name||''); if(m) add(m[1]); });
+  });
+  return Object.keys(seen).sort().concat(['Family']);
+}
+function tagTrips(){
+  const s={}; ((S.settings&&S.settings.trips)||[]).forEach(function(x){s[x]=1;});
+  (S.templates||[]).forEach(function(t){if(t.trip)s[t.trip]=1;}); S.periods.forEach(function(p){p.bills.forEach(function(b){if(b.trip)s[b.trip]=1;});});
+  return Object.keys(s).sort();
+}
+function addTagOption(list){ // list: 'trips' | 'people'
+  const v=(prompt(list==='trips'?'Name this trip or event (for example, WDW 2027):':'Who should be on the list?')||'').trim(); if(!v) return '';
+  if(!S.settings)S.settings={}; const cur=(list==='people'?tagPeople():tagTrips()).slice(), hit=cur.find(function(x){return x.toLowerCase()===v.toLowerCase();});
+  if(hit) return hit; if(list==='people'){cur.splice(Math.max(0,cur.length-1),0,v);} else cur.push(v);
+  S.settings[list]=cur; return v;
+}
+var TG={};
+function tagFrom(b){ return {type:savedTag(b,'type')||guessType(b),guess:!savedTag(b,'type'),trip:savedTag(b,'trip'),who:savedTag(b,'who')}; }
+function tagBox(id,m){ TG[id]=m; return '<div class="sch" id="tag-'+id+'">'+tagInner(id)+'</div>'; }
+function optHtml(opts,cur){ return opts.map(function(o){return '<option value="'+esc(o[0])+'"'+((cur||'')===o[0]?' selected':'')+'>'+esc(o[1])+'</option>';}).join(''); }
+function tagSet(id,k,v){ const m=TG[id]; if(!m)return; if(v==='+') v=addTagOption(k==='trip'?'trips':'people'); m[k]=v; if(k==='type') m.guess=false; const el=document.getElementById('tag-'+id); if(el) el.innerHTML=tagInner(id); }
+function tagInner(id){
+  const m=TG[id], row=function(l,k,opts){return '<label class="sch-row"><span>'+l+'</span><select onchange="tagSet(\''+id+'\',\''+k+'\',this.value)">'+optHtml(opts,m[k])+'</select></label>';};
+  const ty=BILL_TYPES.map(function(t){return [t[0],t[1]];}); if(!m.type) ty.unshift(['','Pick for me']);
+  return '<div class="sch-rows">'+row('Type'+(m.guess&&m.type?' <small class="sg">suggested</small>':''),'type',ty)+
+    row('Trip or event','trip',[['','None']].concat(tagTrips().map(function(x){return [x,x];}),[['+','New…']]))+
+    row('For','who',[['','Anyone']].concat(tagPeople().map(function(x){return [x,x];}),[['+','Add someone…']]))+'</div>';
+}
+function writeTags(o,m){ ['type','trip','who'].forEach(function(f){ if(m[f]) o[f]=m[f]; else delete o[f]; }); }
+function setBillTags(b,m){ // a series is tagged as a whole
+  const t=billTpl(b); if(t) writeTags(t,m);
+  if(!b.templateId){ writeTags(b,m); return; }
+  S.periods.forEach(function(p){p.bills.forEach(function(x){ if(x.templateId===b.templateId){ if(t)writeTags(x,{}); else writeTags(x,m); } });});
+}
+function bakeTags(tid){ // before a series record goes away, its past bills keep the tags
+  const t=(S.templates||[]).find(function(x){return x.id===tid;}); if(!t) return;
+  S.periods.forEach(function(p){p.bills.forEach(function(b){ if(b.templateId===tid) ['type','trip','who'].forEach(function(f){ if(!b[f]&&t[f]) b[f]=t[f]; }); });});
+}
+// ── Income tags ── p:<name> · back · bonus · addl
+const INC_TAGS=[['back','Paid back'],['bonus','Bonus & refunds'],['addl','Additional income']];
+function incTagOpts(){ return tagPeople().filter(function(p){return p!=='Family';}).map(function(p){return ['p:'+p,p+' income'];}).concat(INC_TAGS); }
+function incTagLabel(k){ const o=incTagOpts().find(function(x){return x[0]===k;}); return o?o[1]:(k&&k.slice(0,2)==='p:'?k.slice(2)+' income':'No tag'); }
+function guessIncTag(name,isPaycheck){
+  const n=(name||'').toLowerCase(), who=tagPeople().find(function(p){return p!=='Family'&&new RegExp('\\b'+p.toLowerCase()+'\\b').test(n);});
+  if(who) return 'p:'+who; if(/trip payment|reimburs|paid? back|payback/.test(n)) return 'back'; if(/refund|bonus|\btax\b/.test(n)) return 'bonus';
+  if(isPaycheck){ const c={}; S.periods.forEach(function(p){p.bills.forEach(function(b){(b._history||[]).forEach(function(h){ if(h.who&&/^[A-Za-z]{3,}$/.test(h.who)) c[h.who]=(c[h.who]||0)+1; });});}); const k=Object.keys(c).sort(function(a,b){return c[b]-c[a];})[0]; if(k&&tagPeople().indexOf(k)>=0) return 'p:'+k; }
+  return 'addl';
+}
+function incTagOf(a,def){ return a.itag||(def&&def.itag)||guessIncTag(a.name,false); }
+
+// ── Needs a tag ──
+function untaggedGroups(){
+  const g={}, seen={};
+  (S.templates||[]).forEach(function(t){ if(!t.type&&t.recurrence!=='one-off'){ const ex=Object.assign({templateId:t.id},t); g['t:'+t.id]={key:'t:'+t.id,name:t.name,amt:t.amount,sub:schedLabel(t),guess:guessType(ex)}; } });
+  S.periods.forEach(function(p){p.bills.forEach(function(b){
+    if(billTpl(b)||b.type||!(b.amount>0)) return; const k='n:'+(b.name||'').trim().toLowerCase();
+    if(!g[k]) g[k]={key:k,name:b.name,amt:0,sub:fmtPeriodRange(p),guess:guessType(b)}; else if(!seen[k]) seen[k]=1; g[k].amt+=b.amount; if(seen[k])g[k].sub='One time, more than once';
+  });});
+  return Object.keys(g).map(function(k){return g[k];}).sort(function(a,b){return (a.guess==='other'?0:1)-(b.guess==='other'?0:1)||(a.key[0]==='t'?0:1)-(b.key[0]==='t'?0:1)||b.amt-a.amt;});
+}
+function applyType(key,ty){
+  if(key[0]==='t'){ const t=S.templates.find(function(x){return x.id===key.slice(2);}); if(t) t.type=ty; }
+  else S.periods.forEach(function(p){p.bills.forEach(function(b){ if(!billTpl(b)&&!b.type&&(b.name||'').trim().toLowerCase()===key.slice(2)) b.type=ty; });});
+}
+var MS={by:'when',review:false};
+function confirmType(key,ty){ applyType(key,ty); persist(); renderMaster(); }
+function confirmAllTypes(){ untaggedGroups().forEach(function(g){ applyType(g.key,g.guess); }); MS.review=false; persist(); render(); window.scrollTo(0,0); }
+function reviewHtml(){
+  const L=untaggedGroups(); if(!L.length){ MS.review=false; return ''; }
+  return '<div class="ms-top"><div class="fc-title">Needs a tag</div><button class="btn" onclick="MS.review=false;renderMaster();window.scrollTo(0,0)">Done</button></div>'+
+    '<div class="fc-note ms-n">Each one has a suggested type. Change any that are wrong, or tap ✓ to accept one. "Other" ones are first, since Heath couldn\'t tell.</div>'+
+    '<button class="btn primary ms-all" onclick="confirmAllTypes()">Accept all '+L.length+' suggestions</button>'+
+    '<div class="ms-list">'+L.map(function(g){ const k=esc(g.key); return '<div class="ms-tagrow"><span class="nm">'+esc(g.name)+'<small>'+fmtD(g.amt)+' · '+esc(g.sub)+'</small></span><select data-k="'+k+'" aria-label="Type for '+esc(g.name)+'" onchange="confirmType(this.dataset.k,this.value)">'+optHtml(BILL_TYPES,g.guess)+'</select><button class="btn sm" data-k="'+k+'" aria-label="Accept '+esc(g.name)+'" onclick="confirmType(this.dataset.k,this.previousElementSibling.value)">✓</button></div>'; }).join('')+'</div>';
+}
+
+// ── Master › Income ──
+function setIncTag(kind,id,v){
+  if(kind==='src'){ const s=incomeSrc(id); if(s) s.itag=v; }
+  else if(kind==='ser'){ const d=incomeSeriesDefs(), x=d.find(function(q){return q.id===id;}); if(x){ x.itag=v; saveIncomeDefs(d); } }
+  else S.periods.forEach(function(p){(p.additionalIncome||[]).forEach(function(a){ if(a.id===id) a.itag=v; });});
+  persist(); renderMasterIncome();
+}
+function editIncomeSeries(id){ const ai=S.periods.findIndex(function(p){return p.active;}); for(let i=Math.max(0,ai);i<S.periods.length;i++){ const k=(S.periods[i].additionalIncome||[]).findIndex(function(a){return a.seriesId===id;}); if(k>=0){ editAddl(S.periods[i].id,k); return; } } alert('No upcoming copy of this one to edit.'); }
+function renderMasterIncome(){
+  const el=document.getElementById('tab-mincome'); if(!el) return;
+  const ai=Math.max(0,S.periods.findIndex(function(p){return p.active;})), today=isoLocal(new Date()), perYr=periodLen()===7?52:26, rows=[];
+  (S.incomes||[]).forEach(function(s,i){ const e=resolveEntry({incomeId:s.id}).value; rows.push({kind:'src',id:s.id,name:s.name,sub:'Every paycheck',amt:e,yr:e*perYr,tag:s.itag,g:guessIncTag(s.name,true),ed:'editIncomeSource('+i+')'}); });
+  incomeSeriesDefs().filter(function(d){return !d.end||d.end>=today;}).forEach(function(d){ rows.push({kind:'ser',id:d.id,name:d.name,sub:schedLabel(d),amt:d.amount,yr:d.end?0:tplPerYear(d),tag:d.itag,g:guessIncTag(d.name,false),ed:'editIncomeSeries(\''+d.id+'\')'}); });
+  S.periods.forEach(function(p,i){ if(i>=ai)(p.additionalIncome||[]).forEach(function(a,k){ if(!a.seriesId&&a.amount) rows.push({kind:'one',id:a.id,name:a.name,sub:'One time · '+fmtPeriodRange(p),amt:a.amount,tag:a.itag,g:guessIncTag(a.name,false),ed:'editAddl(\''+p.id+'\','+k+')'}); }); });
+  const y=new Date().getFullYear()+1, by={}, defs=incomeSeriesDefs(); let tot=0;
+  fcPeriods().forEach(function(p){ const add=function(k,v,d){ if(d.getFullYear()!==y||!v)return; by[k]=(by[k]||0)+v; tot+=v; }, sd=new Date(p.startDate+'T00:00:00');
+    (p.incomeEntries||[]).forEach(function(e){const s=incomeSrc(e.incomeId); if(s)add(s.itag||guessIncTag(s.name,true),resolveEntry(e).value,sd);});
+    (p.additionalIncome||[]).forEach(function(a){ const def=a.seriesId?defs.find(function(d){return d.id===a.seriesId;}):null; add(incTagOf(a,def),a.amount||0,(a.day?seriesDates({recurrence:'recurring',day:a.day},p.startDate,p.endDate)[0]:null)||sd); }); });
+  const open=rows.filter(function(r){return !r.tag;}).length;
+  el.innerHTML='<div class="fc-title">Income</div><div class="fc-card"><div class="fc-h">Coming in during '+y+'<b>'+fmtD(tot)+'</b></div>'+Object.keys(by).sort(function(a,b){return by[b]-by[a];}).map(function(k){return '<div class="fc-row"><span class="nm">'+esc(incTagLabel(k))+'</span><span class="v">'+fmtD(by[k])+'</span></div>';}).join('')+'</div>'+
+    '<div class="fc-note ms-n">'+(open?'Tags marked "suggested" are Heath\'s guess. Tap ✓ to accept, or pick another.':'Tap a name to change its amount or schedule.')+'</div>'+
+    '<div class="ms-list">'+rows.map(function(r){ const a='\''+r.kind+'\',\''+r.id+'\''; return '<div class="ms-tagrow inc"><button class="nm" onclick="'+r.ed+'">'+esc(r.name)+'<small>'+fmtD(r.amt)+' · '+esc(r.sub)+(r.yr?' · '+fmtD(r.yr)+' a year':'')+'</small></button><span class="ms-sel"><select aria-label="Tag for '+esc(r.name)+'" onchange="setIncTag('+a+',this.value)">'+optHtml(incTagOpts(),r.tag||r.g)+'</select>'+(r.tag?'':'<small class="sg">suggested</small>')+'</span>'+(r.tag?'':'<button class="btn sm" aria-label="Accept tag for '+esc(r.name)+'" onclick="setIncTag('+a+',\''+r.g+'\')">✓</button>')+'</div>'; }).join('')+'</div>'+
+    '<div class="fc-note ms-n" style="margin-top:8px;">Add one-time or repeating income from any pay period with ＋ Income. Paychecks are added in ⚙ Settings.</div>';
+}
+
+// ── Master › Views ──
+const VIEW_PRESETS=[
+  {k:'vac',l:'Upcoming vacations',types:['vacation'],trips:true,when:'12',by:'month'},
+  {k:'car',l:'Car costs',types:['car','fuel'],when:'12',by:'bill'},
+  {k:'cc',l:'Credit cards',types:['credit'],when:'12',by:'bill'},
+  {k:'hol',l:'Holidays & birthdays',types:['holiday','gifts'],when:'12',by:'month'}];
+var VW={k:'vac',types:['vacation'],trips:true,trip:'',who:'',kind:'',when:'12',by:'month'};
+function viewPreset(k){ const p=VIEW_PRESETS.find(function(x){return x.k===k;}); VW={k:k,types:p.types.slice(),trips:!!p.trips,trip:'',who:'',kind:'',when:p.when,by:p.by}; renderViews(); }
+function viewSet(k,v){ VW.k=''; if(k==='type'){ VW.types=v?[v]:[]; VW.trips=v==='vacation'; } else VW[k]=v; renderViews(); }
+function viewItems(){
+  const all=fcPeriods(), ai=Math.max(0,S.periods.findIndex(function(p){return p.active;})), out=[], yr=VW.when.length===4, now=new Date(); now.setHours(0,0,0,0);
+  const lim=yr?null:new Date(now.getFullYear(),now.getMonth()+parseInt(VW.when),now.getDate());
+  const keep=function(x){ if(yr?x.d.getFullYear()!==+VW.when:x.d>lim) return; if(!(x.amt>0)) return;
+    if(VW.types.length&&VW.types.indexOf(x.type)<0&&!(VW.trips&&x.trip)) return; if(VW.trip&&x.trip!==VW.trip) return; if(VW.who&&x.who!==VW.who) return; if(VW.kind&&x.kind!==VW.kind) return; out.push(x); };
+  all.forEach(function(p,i){
+    if(!yr&&i<ai) return; const sd=new Date(p.startDate+'T00:00:00');
+    p.bills.forEach(function(b){
+      const paid=b.status==='cleared'||i<ai; if(!yr&&paid) return; const t=billTpl(b);
+      keep({d:(b.day?seriesDates({recurrence:'recurring',day:b.day},p.startDate,p.endDate)[0]:null)||sd,noDay:!b.day,p:p,name:b.name,amt:yr?billPlanAmt(b):billEffAmt(b),type:billType(b),guess:!savedTag(b,'type'),trip:savedTag(b,'trip'),who:savedTag(b,'who'),kind:billKind(b),paid:paid,ic:billTypeIcon(b),
+        go:p.virtual?(t?'editTemplate('+S.templates.indexOf(t)+')':''):'editBillRow(\''+p.id+'\',\''+b.id+'\')'});
+    });
+    if(!p.virtual) xmasPeriodGifts(p).forEach(function(g){ const paid=ensureXmas().periodStatus[p.id]==='cleared'||i<ai; if(!yr&&paid)return; keep({d:new Date(g.date+'T00:00:00'),p:p,name:'Christmas gift: '+((xmasR(g.rid)||{}).name||''),amt:xmasEffective(g),type:'holiday',trip:'',who:'',kind:'once',paid:paid,ic:billIconHtml('christmas'),go:'setTab(\'xmas\')'}); });
+  });
+  return out.sort(function(a,b){return a.d-b.d;});
+}
+function renderViews(){
+  const el=document.getElementById('tab-mviews'); if(!el) return;
+  const L=viewItems(), sum=function(l){return l.reduce(function(s,x){return s+x.amt;},0);}, tot=sum(L), y0=new Date().getFullYear(), yr=VW.when.length===4;
+  const row=function(l,k,opts,cur){return '<label class="sch-row"><span>'+l+'</span><select onchange="viewSet(\''+k+'\',this.value)">'+optHtml(opts,cur)+'</select></label>';};
+  const typeOpts=[['','All types']].concat(BILL_TYPES.map(function(t){return [t[0],t[1]];})); let tcur=VW.types[0]||'';
+  if(VW.types.length>1){ tcur='*'; typeOpts.unshift(['*',VW.types.map(typeLabel).join(' + ')]); }
+  const preset=VIEW_PRESETS.find(function(p){return p.k===VW.k;}), title=preset?preset.l:(VW.trip||(VW.types.length?VW.types.map(typeLabel).join(' + '):'All bills'))+(VW.who?' · '+VW.who:'');
+  const whenOpts=[['3','Next 3 months'],['6','Next 6 months'],['12','Next 12 months']]; for(let y=y0;y<=y0+3;y++) whenOpts.push([String(y),'All of '+y]);
+  const line=function(x){ return '<button class="ms-row"'+(x.go?' onclick="'+x.go+'"':' disabled')+'><span class="nm">'+x.ic+esc(x.name)+'<small>'+(x.noDay?fmtPeriodRange(x.p):x.d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}))+(x.trip?' · '+esc(x.trip):'')+(x.who?' · '+esc(x.who):'')+(yr&&x.paid?' · paid':'')+'</small></span><span class="v">'+fmtD(x.amt)+'</span></button>'; };
+  let body='';
+  if(!L.length) body='<div class="fc-card fc-note">Nothing matches. Try a longer time frame, or tag a bill by tapping its ✏️.</div>';
+  else if(VW.by==='month'){
+    const g=[]; L.forEach(function(x){ const k=x.d.getFullYear()+'-'+x.d.getMonth(); let q=g[g.length-1]; if(!q||q.k!==k){q={k:k,l:x.d.toLocaleDateString('en-US',{month:'long',year:'numeric'}),x:[]};g.push(q);} q.x.push(x); });
+    body=g.map(function(q){return '<section class="ms-group"><div class="ms-h"><span>'+q.l+'</span><span>'+fmtD(sum(q.x))+'</span></div><div class="ms-list">'+q.x.map(line).join('')+'</div></section>';}).join('');
+  } else {
+    const g={}; L.forEach(function(x){ const k=x.name.trim().toLowerCase(); (g[k]=g[k]||[]).push(x); });
+    body='<div class="ms-list" style="margin-top:16px;">'+Object.keys(g).map(function(k){return g[k];}).sort(function(a,b){return sum(b)-sum(a);}).map(function(l){const x=l.find(function(q){return !q.paid;})||l[0]; return l.length===1?line(x):'<button class="ms-row"'+(x.go?' onclick="'+x.go+'"':' disabled')+'><span class="nm">'+x.ic+esc(x.name)+'<small>'+l.length+' times'+(x.trip?' · '+esc(x.trip):'')+'</small></span><span class="v">'+fmtD(sum(l))+'</span></button>';}).join('')+'</div>';
+  }
+  const gs=L.filter(function(x){return x.guess;}).length, mo=yr?12:parseInt(VW.when);
+  el.innerHTML='<div class="vw-pre">'+VIEW_PRESETS.map(function(p){return '<button class="vw-chip'+(VW.k===p.k?' on':'')+'" aria-pressed="'+(VW.k===p.k)+'" onclick="viewPreset(\''+p.k+'\')">'+p.l+'</button>';}).join('')+'</div>'+
+    '<div class="sch-rows">'+row('Type','type',typeOpts,tcur)+row('Trip or event','trip',[['','Any']].concat(tagTrips().map(function(x){return [x,x];})),VW.trip)+row('For','who',[['','Anyone']].concat(tagPeople().map(function(x){return [x,x];})),VW.who)+row('How often','kind',[['','Any'],['repeats','Repeats'],['yearly','Yearly'],['once','One time']],VW.kind)+row('When','when',whenOpts,VW.when)+'</div>'+
+    '<div class="fc-card vw-tot"><span>'+esc(title)+'<small>'+(yr?'All of '+VW.when+', paid and unpaid':'Still to pay, next '+VW.when+' months')+'</small></span><b>'+fmtD(tot)+'<small>'+(VW.by==='bill'?fmtD(tot/mo)+' a month':L.length+(L.length===1?' bill':' bills'))+'</small></b></div>'+
+    (gs?'<div class="fc-note ms-n">'+gs+' of these '+(gs===1?'uses a suggested type':'use suggested types')+'. <a href="#" onclick="event.preventDefault();MS.review=true;setTab(\'master\');window.scrollTo(0,0)">Review tags</a></div>':'')+
+    '<div class="seg" role="group">'+[['month','By month'],['bill','By bill']].map(function(o){return '<button class="seg-b'+(VW.by===o[0]?' on':'')+'" aria-pressed="'+(VW.by===o[0])+'" onclick="VW.by=\''+o[0]+'\';renderViews()">'+o[1]+'</button>';}).join('')+'</div>'+body;
+}
+
 // ═══ TAB GROUPS (build 2026-12-22-MASTER) ═══
 // Four top tabs. Forecast and Extras each hold sub-tabs; setTab() still takes the leaf name, so old links keep working.
-const TAB_GROUPS={forecast:[['forecast','Forecast'],['trends','Trends'],['audit','Audit']],extras:[['xmas','🎄 Christmas'],['piggy','🐷 Piggy'],['debt','💀 Debt']]};
-const TAB_LEAVES=['periods','forecast','trends','audit','master','xmas','piggy','debt'];
-var TAB_LAST={forecast:'forecast',extras:'xmas'};
+const TAB_GROUPS={forecast:[['forecast','Forecast'],['trends','Trends'],['audit','Audit']],master:[['master','Bills'],['mincome','Income'],['mviews','Views']],extras:[['xmas','🎄 Christmas'],['piggy','🐷 Piggy'],['debt','💀 Debt']]};
+const TAB_LEAVES=['periods','forecast','trends','audit','master','mincome','mviews','xmas','piggy','debt'];
+var TAB_LAST={forecast:'forecast',master:'master',extras:'xmas'};
 function tabGroupOf(leaf){ return Object.keys(TAB_GROUPS).find(function(g){return TAB_GROUPS[g].some(function(x){return x[0]===leaf;});})||null; }
 function openGroup(g){ if(tabGroupOf(DC.tab)!==g){ setTab(TAB_LAST[g]); window.scrollTo(0,0); } }
 function setTab(tab) {
@@ -2114,6 +2333,8 @@ function setTab(tab) {
   const sub=document.getElementById('sub-bar'); sub.style.display=g?'':'none';
   if(g) sub.innerHTML='<div class="seg" role="group">'+TAB_GROUPS[g].map(function(x){return '<button class="seg-b'+(x[0]===tab?' on':'')+'" aria-pressed="'+(x[0]===tab)+'" onclick="setTab(\''+x[0]+'\')">'+x[1]+'</button>';}).join('')+'</div>';
   if(tab==='master') renderMaster();
+  if(tab==='mincome') renderMasterIncome();
+  if(tab==='mviews') renderViews();
   if(tab==='forecast') renderForecast();
   if(tab==='audit') renderAudit();
   if(tab==='trends'){ TR.page=0; renderTrends(); }
@@ -2133,29 +2354,34 @@ function renderMaster(){
   const live=all.filter(function(x){return !over(x)&&x.next;}), off=all.filter(function(x){return !over(x)&&!x.next;}), ended=all.filter(over);
   const yr=function(l){return l.reduce(function(s,x){return s+tplPerYear(x.t);},0);};
   const isY=function(x){return isYearlyRec(x.t.recurrence);}, isW=function(x){return x.t.recurrence==='weekly';}, isP=function(x){return !isY(x)&&!isW(x)&&x.t.day==null;};
-  const by=function(f){return function(a,b){return f(a.t)-f(b.t);};};
+  const by=function(f){return function(a,b){return f(a.t)-f(b.t);};}, byType=MS.by==='type';
   const row=function(x){
     const t=x.t, bits=[];
     if(isY(x)) bits.push((t.month!=null?MONTHS_LONG[t.month].slice(0,3)+' ':'')+(t.day||1)); else if(isW(x)) bits.push(WEEKDAY_NAMES[t.weekday||0]); else if(t.day!=null) bits.push(ordinal(t.day));
-    if(t.autopay) bits.push('Autopay'); if(t.payMethod) bits.push('via '+t.payMethod); if(t.end) bits.push('ends '+endLabel(t.end));
+    if(byType&&isP(x)) bits.push('Every paycheck'); if(byType&&isY(x)) bits.push('Yearly'); if(t.trip) bits.push(t.trip); if(t.who) bits.push('for '+t.who); if(t.autopay) bits.push('Autopay'); if(t.payMethod) bits.push('via '+t.payMethod); if(t.end) bits.push('ends '+endLabel(t.end));
     const drift=x.next&&!isY(x)&&Math.round(x.next.b.amount)!==Math.round(t.amount||0)?'Next one is '+fmtD(x.next.b.amount)+' ('+fmtDs(x.next.p.startDate)+' period)':'';
-    return '<button class="ms-row" onclick="editTemplate('+x.i+')"><span class="nm">'+billIconHtml(billIconKey(t))+esc(t.name)+(bits.length?'<small>'+esc(bits.join(' · '))+'</small>':'')+(drift?'<small class="warn">'+drift+'</small>':'')+'</span><span class="v">'+fmtD(t.amount||0)+(isY(x)?'':'<small>'+fmtD(tplPerYear(t))+' a year</small>')+'</span><span class="ch" aria-hidden="true">›</span></button>';
+    return '<button class="ms-row" onclick="editTemplate('+x.i+')"><span class="nm">'+billTypeIcon(Object.assign({templateId:t.id},t))+esc(t.name)+(bits.length?'<small>'+esc(bits.join(' · '))+'</small>':'')+(drift?'<small class="warn">'+drift+'</small>':'')+'</span><span class="v">'+fmtD(t.amount||0)+(isY(x)?'':'<small>'+fmtD(tplPerYear(t))+' a year</small>')+'</span><span class="ch" aria-hidden="true">›</span></button>';
   };
   const group=function(title,list,note,cls){ if(!list.length)return ''; return '<section class="ms-group"><div class="ms-h"><span>'+title+'</span><span>'+(cls==='off'?list.length:fmtD(yr(list)/12)+' a month')+'</span></div>'+(note?'<div class="fc-note ms-n">'+note+'</div>':'')+'<div class="ms-list'+(cls?' '+cls:'')+'">'+list.map(row).join('')+'</div></section>'; };
-  const Y=yr(live);
+  const Y=yr(live), un=untaggedGroups().length;
+  if(MS.review&&un){ el.innerHTML=reviewHtml(); return; } MS.review=false;
+  const tyOf=function(x){return billType(Object.assign({templateId:x.t.id},x.t));};
   el.innerHTML='<div class="ms-top"><div class="fc-title">Repeating bills</div><button class="btn primary" onclick="editTemplate(-1)">＋ Add bill</button></div>'+
     '<div class="fc-card ms-sum"><div><b>'+fmtD(Y/12)+'</b><span>a month on average</span></div><div><b>'+fmtD(Y)+'</b><span>a year</span></div><div><b>'+live.length+'</b><span>bills</span></div></div>'+
     '<div class="fc-note ms-n">If a bill is on this list, it keeps coming until you stop it or give it an end. If it isn\'t, it won\'t come back. Tap one to change it.</div>'+
+    (un?'<button class="ms-need" onclick="MS.review=true;renderMaster();window.scrollTo(0,0)"><span><b>'+un+' bill'+(un===1?' needs':'s need')+' a tag</b><small>Heath has a suggestion for each</small></span><span class="ch">Review ›</span></button>':'')+
+    '<div class="seg" role="group" style="margin-top:14px;">'+[['when','By schedule'],['type','By type']].map(function(o){return '<button class="seg-b'+(MS.by===o[0]?' on':'')+'" aria-pressed="'+(MS.by===o[0])+'" onclick="MS.by=\''+o[0]+'\';renderMaster()">'+o[1]+'</button>';}).join('')+'</div>'+
     group('Not in any pay period',off,'These are on your list, but no upcoming pay period has them. Stop them, or tap and save a new schedule to put them back.','off')+
+    (byType?BILL_TYPES.map(function(t){return {t:t,l:live.filter(function(x){return tyOf(x)===t[0];}).sort(function(a,b){return tplPerYear(b.t)-tplPerYear(a.t);})};}).filter(function(q){return q.l.length;}).sort(function(a,b){return yr(b.l)-yr(a.l);}).map(function(q){return group(q.t[2]+' '+q.t[1],q.l);}).join(''):
     group('Every paycheck',live.filter(isP).sort(by(function(t){return -(t.amount||0);})))+
     group('Weekly',live.filter(isW).sort(by(function(t){return t.weekday||0;})))+
     group('Monthly',live.filter(function(x){return !isY(x)&&!isW(x)&&!isP(x);}).sort(by(function(t){return t.day*1e6-(t.amount||0);})))+
-    group('Yearly',live.filter(isY).sort(by(function(t){return (t.month||0)*100+(t.day||1);})))+
+    group('Yearly',live.filter(isY).sort(by(function(t){return (t.month||0)*100+(t.day||1);}))))+
     group('Ended',ended,'','off')+
     (all.length?'':'<div class="fc-card fc-note">No repeating bills yet. Add one here, or choose Repeats when you add a bill to a pay period.</div>');
 }
 
-function render() { renderHeader(); renderTimeline(); renderPeriods(); renderDigest(); if(S.ui_manage) renderModal(); if(DC.tab==='trends') renderTrends(); if(DC.tab==='audit') auRenderResults(); if(DC.tab==='forecast') renderForecast(); if(DC.tab==='master') renderMaster(); }
+function render() { renderHeader(); renderTimeline(); renderPeriods(); renderDigest(); if(S.ui_manage) renderModal(); if(DC.tab==='trends') renderTrends(); if(DC.tab==='audit') auRenderResults(); if(DC.tab==='forecast') renderForecast(); if(DC.tab==='master') renderMaster(); if(DC.tab==='mincome') renderMasterIncome(); if(DC.tab==='mviews') renderViews(); }
 function renderDigest(){
   var el=document.getElementById('digest-banner'); if(!el) return;
   if(S.ui_digestDismissed){ el.innerHTML=''; return; }
@@ -2498,7 +2724,7 @@ function renderPeriodBody(p,periodIdx,startBal) {
           '<button class="btn sm" title="Cancel (Esc)" onclick="S.ui_addBill=null;render()">✕ Cancel</button>'+
         '</div>'+
       '</div>'+
-      '<div style="margin-top:10px;">'+schedBox('ab',schedFrom(null,p))+'</div>'+
+      '<div style="margin-top:10px;">'+schedBox('ab',schedFrom(null,p))+tagBox('ab',{type:'',trip:'',who:''})+'</div>'+
       '<div style="margin-top:8px;"><div style="font-size:11px;color:var(--text-dim);margin-bottom:4px;">LINK / URL (OPTIONAL)</div>'+
         '<input class="add-input" id="ab-url-'+p.id+'" type="url" placeholder="https://…" style="width:100%;" onkeydown="abKeydown(event,\''+p.id+'\')"></div>'+
       '<div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:8px;">'+
@@ -2554,8 +2780,8 @@ function renderPeriodBody(p,periodIdx,startBal) {
       '<button class="status-btn '+b.status+'" title="'+statusTip+'" onclick="cycleStatus(\''+p.id+'\',\''+b.id+'\')">'+
         (b.status==='upcoming'?'·':b.status==='pending'?'P':'✓')+'</button>'+
       '<div class="bill-day">'+(b.day||'~')+'</div>'+
-      '<div class="bill-name'+(isCl?' struck':'')+'">'+billIconHtml(billIconKey(b))+(b.url?'<a class="bill-link" href="'+esc(b.url)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="'+esc(b.url)+'">'+esc(b.name)+' <span style="font-size:11px;">↗</span></a>':esc(b.name))+(b.autopay?'<span style="font-size:11px;color:var(--amber);" title="On Autopay — automatically marked Pending"> ⚡AP</span>':'')+(isRing?'<span style="font-size:11px;color:var(--text-dim);"> 💍</span>':'')+(isCC?'<span style="font-size:11px;color:var(--blue);"> CC</span>':'')+
-      (function(){var k=billKind(b),t=billTpl(b),x=k==='yearly'?'Yearly':k==='once'?'One time':'';if(t&&t.end)x+=(x?' · ':'')+'ends '+endLabel(t.end);return x?'<div class="bill-kind '+k+'">'+x+'</div>':'';})()+
+      '<div class="bill-name'+(isCl?' struck':'')+'">'+billTypeIcon(b)+(b.url?'<a class="bill-link" href="'+esc(b.url)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="'+esc(b.url)+'">'+esc(b.name)+' <span style="font-size:11px;">↗</span></a>':esc(b.name))+(b.autopay?'<span style="font-size:11px;color:var(--amber);" title="On Autopay — automatically marked Pending"> ⚡AP</span>':'')+(isRing?'<span style="font-size:11px;color:var(--text-dim);"> 💍</span>':'')+(isCC?'<span style="font-size:11px;color:var(--blue);"> CC</span>':'')+
+      (function(){var k=billKind(b),t=billTpl(b),x=k==='yearly'?'Yearly':k==='once'?'One time':'';if(t&&t.end)x+=(x?' · ':'')+'ends '+endLabel(t.end);var tp=savedTag(b,'trip');if(tp)x+=(x?' · ':'')+tp;return x?'<div class="bill-kind '+k+'">'+esc(x)+'</div>':'';})()+
       (xmasOffset(b)?'<div class="bill-kind">'+fmtD(b.amount)+' budget, '+fmtD(xmasOffset(b))+' in dated gifts</div>':'')+
       (b.payMethod?'<div class="pay-via" title="Payment method">via '+esc(b.payMethod)+'</div>':'')+
       ((b.spent||0)>0&&b.tag!=='quickspend-food'?'<div style="font-size:10.5px;color:'+((b.spent||0)>(b.amount||0)?'var(--red)':'var(--green)')+';">'+fmtD(b.spent)+' spent'+((b.spent||0)>(b.amount||0)?' — over by '+fmtD((b.spent||0)-(b.amount||0)):' · '+fmtD(Math.max(0,(b.amount||0)-(b.spent||0)))+' left')+'</div>':'')+'</div>'+
@@ -2743,7 +2969,7 @@ function delBillSeries(){
     fp.bills=fp.bills.filter(bb=>!(bb.templateId===r.tplId&&(fi>pi||bb.id===r.bid)));
   });
   // Remove the template so Rebuild / new periods don't resurrect it
-  S.templates=S.templates.filter(t=>t.id!==r.tplId);
+  bakeTags(r.tplId); S.templates=S.templates.filter(t=>t.id!==r.tplId);
   persist();closeModal();render();
 }
 function editBillRow(pid,bid,kind){
@@ -2777,8 +3003,8 @@ function editBillRow(pid,bid,kind){
           '<input type="checkbox" id="eb-verified" '+(b.verified?'checked':'')+' style="accent-color:#16a34a;width:15px;height:15px;cursor:pointer;">'+
           '<span><span class="ver-chk">✓</span>Amount verified <span style="color:var(--text-dim);font-size:11px;">(this occurrence only — Apply to all won\'t copy it)</span></span>'+
         '</label>'+
-        '<span class="m-lbl">Type</span>'+
-        iconPickerHtml('eb-icon',billIconKey(b))+
+        '<span class="m-lbl">Tags'+(b.templateId?' (every copy of this bill)':'')+'</span>'+
+        tagBox('eb',tagFrom(b))+
         '<span class="m-lbl">How often</span>'+
         schedBox('eb',(function(){var m=schedFrom(b,p,billTpl(b));m.orig=schedKey(m);if(kind){m.kind=kind;if(m.day==null)m.day=new Date(p.startDate+'T00:00:00').getDate();}return m;})())+
         '<span class="m-lbl">Link / URL (payment site, account page — optional)</span>'+
@@ -2845,7 +3071,7 @@ function saveEditBill(pid,bid){
   const pmChanged=(b.payMethod||'')!==pm;
   b.payMethod=pm;
   const oldIcon=billIconKey(b);
-  const ic=(document.getElementById('eb-icon')?.value)||'';
+  const ic=oldIcon||autoIcon(b.name); if(TG.eb) setBillTags(b,TG.eb);
   const iconChanged=ic!==oldIcon;
   b.icon=ic;
   if(ap&&b.status==='upcoming')b.status='pending'; // autopay bills auto-flip to Pending
@@ -2877,7 +3103,7 @@ function saveEditBill(pid,bid){
   if(b.recurrence==='weekly'||m.freq!=='monthly'&&m.kind==='repeats'||m.kind!==was) _pendingRipple.noDay=true;
   showRippleChoice('<b style="color:var(--text);">'+esc(b.name)+'</b> '+(was==='yearly'?'happens every year':'repeats')+'.<br>Change this one and every later one, or just this one?'+(schedChanged?'<br><span style="color:var(--text-dim);font-size:12px;">A new schedule only takes effect if you change the later ones too.</span>':''));
 }
-function detachBill(b){ b.templateId=null; b.recurrence='one-off'; delete b.weekday; }
+function detachBill(b){ const t=billTpl(b); if(t)['type','trip','who'].forEach(function(f){if(!b[f]&&t[f])b[f]=t[f];}); b.templateId=null; b.recurrence='one-off'; delete b.weekday; }
 var _pendingRipple=null;
 function showRippleChoice(msgHtml,onceLbl,allLbl){
   document.getElementById('modal-root').innerHTML=
@@ -2906,7 +3132,7 @@ function rippleApplyAll(){
   if(r&&b){
     if(r.type==='once'){
       S.periods.forEach((fp,fi)=>{if(fi>pi)fp.bills=fp.bills.filter(x=>x.templateId!==r.tplId||x.status==='cleared');});
-      S.templates=S.templates.filter(t=>t.id!==r.tplId);
+      bakeTags(r.tplId); S.templates=S.templates.filter(t=>t.id!==r.tplId);
       detachBill(b);
     } else {
       let t=S.templates.find(x=>x.id===r.tplId);
@@ -2995,12 +3221,12 @@ function saveAddBill(pid){
   if(!name)return;
   S.ui_addBill=null;
   if(m.kind==='once'){
-    p.bills.push({id:uid(),templateId:null,name,amount:amt,day:m.day,status:ap?'pending':'upcoming',category:'fixed',tag:'',url:u,autopay:ap,recurrence:'one-off'});
+    const nb={id:uid(),templateId:null,name,amount:amt,day:m.day,status:ap?'pending':'upcoming',category:'fixed',tag:'',url:u,autopay:ap,recurrence:'one-off'}; writeTags(nb,TG.ab||{}); p.bills.push(nb);
     sortBills(p);persist();render();return;
   }
   const pi=S.periods.indexOf(p);
   const t={id:uid(),name:name,amount:amt,active:true,category:m.kind==='yearly'?'annual':'fixed',url:u,autopay:ap,start:p.startDate};
-  schedInto(t,m);S.templates.push(t);placeSeries(t,pi);
+  schedInto(t,m);t.icon=autoIcon(name);writeTags(t,TG.ab||{});S.templates.push(t);placeSeries(t,pi);
   persist();render();schedLandedNote(t,pid,pi);
 }
 function saveAddIncome(pid){
@@ -3363,7 +3589,7 @@ function delTpl(i){
   const n=S.periods.reduce((c,p,pi)=>c+(pi>ai?p.bills.filter(b=>b.templateId===t.id&&b.status!=='cleared').length:0),0);
   if(!confirm('Stop "'+t.name+'"?'+(n?' This removes its '+n+' upcoming cop'+(n===1?'y':'ies')+' after the current pay period.':'')))return;
   S.periods.forEach((p,pi)=>{if(pi>ai)p.bills=p.bills.filter(b=>b.templateId!==t.id||b.status==='cleared');});
-  S.templates.splice(i,1);persist();closeModal();render();
+  bakeTags(t.id);S.templates.splice(i,1);persist();closeModal();render();
 }
 
 function findUpcoming(tid){ const ai=S.periods.findIndex(p=>p.active), p=S.periods.find((x,i)=>i>=ai&&x.bills.some(b=>b.templateId===tid&&b.status!=='cleared')); return p?p.id:''; }
@@ -3390,8 +3616,8 @@ function editTemplate(i) {
         '</div>'+
         '<span class="m-lbl" style="margin-top:8px;">Link (optional)</span>'+
         '<input class="m-input" id="et-url" value="'+esc(t.url||'')+'" placeholder="https://pay.example.com">'+
-        '<span class="m-lbl" style="margin-top:8px;">Type</span>'+
-        iconPickerHtml('et-icon',t.icon||'')+
+        '<span class="m-lbl" style="margin-top:8px;">Tags</span>'+
+        tagBox('et',isNew?{type:'',trip:'',who:''}:tagFrom(Object.assign({templateId:t.id},t)))+
         (isNew?'':'<div class="fc-note">Changes start with the next pay period. '+(findUpcoming(t.id)?'<a href="#" style="color:var(--green);" onclick="event.preventDefault();closeModal();jumpToPeriod(null,\''+findUpcoming(t.id)+'\')">See the next one</a>':'')+'</div>')+
         '<div class="m-actions">'+
           (isNew?'':'<button class="btn danger" onclick="delTpl('+i+')">Stop this bill</button><div style="flex:1;"></div>')+
@@ -3414,7 +3640,7 @@ function saveTemplate(i) {
   const oldAmt=tpl.amount;
   const schedChanged=isNew||schedKey(m)!==m.orig;
   tpl.name=name;tpl.amount=amt;tpl.autopay=!!document.getElementById('et-autopay')?.checked;
-  tpl.url=(document.getElementById('et-url')?.value||'').trim();tpl.icon=(document.getElementById('et-icon')?.value)||'';
+  tpl.url=(document.getElementById('et-url')?.value||'').trim();tpl.icon=tpl.icon||autoIcon(name); if(TG.et) writeTags(tpl,TG.et);
   if(schedChanged)schedInto(tpl,m);
   if(isNew)S.templates.push(tpl);
   const ai=S.periods.findIndex(p=>p.active);
@@ -4937,7 +5163,7 @@ dcPersist=function(){_origDcPersist();syncQueuePush();};
 window.addEventListener('beforeunload',function(){if(SYNC.debounce){clearTimeout(SYNC.debounce);syncPushNow();}});
 
 // ═══ SELF-UPDATE CHECK ═══
-var HEATH_BUILD="2026-12-22-FRESHOPEN";
+var HEATH_BUILD="2026-12-22-TAGS";
 function checkForUpdate(manual){
   try{
     fetch(location.pathname+'?u='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(txt){
