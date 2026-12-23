@@ -2378,6 +2378,17 @@ function setTab(tab) {
 
 // ═══ MASTER: every bill that repeats or comes back yearly ═══
 function tplPerYear(t){ const a=t.amount||0; return isYearlyRec(t.recurrence)?a:t.recurrence==='weekly'?a*52:t.day==null?a*(periodLen()===7?52:26):a*12; }
+// One-time bills still to pay, soonest first (not part of the repeating totals)
+function onceSection(){
+  const ai=Math.max(0,S.periods.findIndex(function(p){return p.active;})), L=[];
+  S.periods.forEach(function(p,i){ if(i>=ai) p.bills.forEach(function(b){ if(billKind(b)==='once'&&b.status!=='cleared'&&billEffAmt(b)>0) L.push({b:b,p:p,d:(b.day?seriesDates({recurrence:'recurring',day:b.day},p.startDate,p.endDate)[0]:null)||new Date(p.startDate+'T00:00:00')}); }); });
+  if(!L.length) return ''; L.sort(function(a,b){return a.d-b.d;});
+  return '<section class="ms-group" id="ms-once"><div class="ms-h"><span>Upcoming one-time bills</span><span>'+fmtD(L.reduce(function(s,x){return s+billEffAmt(x.b);},0))+' total</span></div><div class="fc-note ms-n">These happen once and won\'t come back. They aren\'t in the totals above.</div><div class="ms-list">'+L.map(function(x){
+    const b=x.b, ty=billType(b), k=esc('n:'+(b.name||'').trim().toLowerCase());
+    const main='<button class="ms-row" onclick="editBillRow(\''+x.p.id+'\',\''+b.id+'\')"><span class="nm">'+billTypeIcon(b)+esc(b.name)+'<small>'+(b.day?x.d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):fmtPeriodRange(x.p))+'</small><span class="tgs">'+billChips(b,'often')+'</span></span><span class="v">'+fmtD(billEffAmt(b))+'</span><span class="ch" aria-hidden="true">›</span></button>';
+    return savedTag(b,'type')?main:'<div class="ms-wrap">'+main+'<button class="ms-ok no" data-k="'+k+'" aria-label="No type for '+esc(b.name)+'" title="No type, stop asking" onclick="confirmType(this.dataset.k,\'none\')">✕</button><button class="ms-ok" data-k="'+k+'" aria-label="Approve '+esc(typeLabel(ty))+' for '+esc(b.name)+'" onclick="confirmType(this.dataset.k,\''+ty+'\')">✓</button></div>';
+  }).join('')+'</div></section>';
+}
 function renderMaster(){
   const el=document.getElementById('tab-master'); if(!el) return;
   const ai=Math.max(0,S.periods.findIndex(function(p){return p.active;})), today=isoLocal(new Date()), next={};
@@ -2412,6 +2423,7 @@ function renderMaster(){
     group('Monthly',live.filter(function(x){return !isY(x)&&!isW(x)&&!isP(x);}).sort(by(function(t){return t.day*1e6-(t.amount||0);})))+
     group('Yearly',live.filter(isY).sort(by(function(t){return (t.month||0)*100+(t.day||1);}))))+
     group('Ended',ended,'','off')+
+    onceSection()+
     (all.length?'':'<div class="fc-card fc-note">No repeating bills yet. Add one here, or choose Repeats when you add a bill to a pay period.</div>');
 }
 
@@ -5198,7 +5210,7 @@ dcPersist=function(){_origDcPersist();syncQueuePush();};
 window.addEventListener('beforeunload',function(){if(SYNC.debounce){clearTimeout(SYNC.debounce);syncPushNow();}});
 
 // ═══ SELF-UPDATE CHECK ═══
-var HEATH_BUILD="2026-12-22-DENY";
+var HEATH_BUILD="2026-12-22-ONCE";
 function checkForUpdate(manual){
   try{
     fetch(location.pathname+'?u='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(txt){
