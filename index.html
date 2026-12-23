@@ -114,6 +114,7 @@ body{background:var(--bg);color:var(--text);font-family:var(--mono);font-size:15
 .ms-row .ch{color:var(--text-dim);font-size:18px;}
 .sg{font-size:11px;color:var(--amber);font-weight:400;}
 .ms-need{padding:12px 14px;border:1px solid var(--amber-dim);border-radius:12px;background:var(--surface);font-size:14px;margin-top:12px;} .ms-need small{display:block;font-size:12px;color:var(--text-dim);margin-top:2px;}
+.off-row{border-top:1px solid var(--border);margin-top:10px;padding-top:10px;}
 .ms-nb{display:flex;gap:8px;margin-top:10px;} .ms-nb .btn{flex:1;min-height:44px;}
 .ms-wrap{display:flex;align-items:stretch;} .ms-wrap .ms-row{flex:1;min-width:0;} .ms-list>.ms-wrap+*,.ms-list>*+.ms-wrap{border-top:1px solid var(--border);}
 .ms-ok.no,.ms-tagrow .btn.no{color:var(--text-dim);}
@@ -1258,7 +1259,7 @@ function weeklyDatesInPeriod(weekday,s,e){
 function nearestDueDate(day,p){
   var sd=new Date(p.startDate+'T00:00:00'), ed=new Date(p.endDate+'T00:00:00');
   var cands=[];
-  for(var m=-1;m<=1;m++){var d=new Date(sd.getFullYear(),sd.getMonth()+m,day);if(d.getDate()===day)cands.push(d);}
+  for(var m=-1;m<=1;m++){var f=new Date(sd.getFullYear(),sd.getMonth()+m,1);cands.push(clampedDate(f.getFullYear(),f.getMonth(),day));} // the 29th–31st land on the last day of a short month
   function dist(d){return (d>=sd&&d<=ed)?0:(d<sd?sd-d:d-ed);}
   cands.sort(function(a,b){return dist(a)-dist(b);});
   return cands[0]||null;
@@ -2409,6 +2410,36 @@ function onceSection(){
     return savedTag(b,'type')?main:'<div class="ms-wrap">'+main+'<button class="ms-ok no" data-k="'+k+'" aria-label="No type for '+esc(b.name)+'" title="No type, stop asking" onclick="confirmType(this.dataset.k,\'none\')">✕</button><button class="ms-ok" data-k="'+k+'" aria-label="Approve '+esc(typeLabel(ty))+' for '+esc(b.name)+'" onclick="confirmType(this.dataset.k,\''+ty+'\')">✓</button></div>';
   }).join('')+'</div></section>';
 }
+// ── Off schedule: a series copy sitting in the wrong pay period, doubled, or missing (after the current period) ──
+function seriesDiff(t){
+  const ai=S.periods.findIndex(function(p){return p.active;}), miss=[], extra=[];
+  S.periods.forEach(function(p,i){
+    if(i<=ai) return; const want=seriesDates(t,p.startDate,p.endDate), have=p.bills.filter(function(b){return b.templateId===t.id;});
+    if(have.length<want.length) want.slice(have.length).forEach(function(d){miss.push({p:p,i:i,d:d});});
+    if(have.length>want.length) have.filter(function(b){return b.status!=='cleared'&&!b.spent&&!b.keepHere;}).slice(-(have.length-want.length)).forEach(function(b){extra.push({p:p,i:i,b:b});});
+  });
+  const steps=[], left=miss.slice();
+  extra.forEach(function(e){ left.sort(function(a,b){return Math.abs(a.i-e.i)-Math.abs(b.i-e.i);}); const m=left.shift(); steps.push(m?{k:'move',e:e,m:m}:{k:'drop',e:e}); });
+  left.sort(function(a,b){return a.i-b.i;}).forEach(function(m){steps.push({k:'add',m:m});});
+  return {steps:steps,sig:steps.map(function(x){return x.k+(x.e?x.e.p.id:'')+(x.m?x.m.p.id:'');}).join(',')};
+}
+function offSchedule(){ return (S.templates||[]).filter(function(t){return t.recurrence!=='one-off';}).map(function(t){return {t:t,d:seriesDiff(t)};}).filter(function(x){return x.d.steps.length&&x.d.steps.length<=6&&x.t.offOk!==x.d.sig;}); }
+function fixSeries(id){
+  const t=S.templates.find(function(x){return x.id===id;}); if(!t) return;
+  seriesDiff(t).steps.forEach(function(x){
+    if(x.e) x.e.p.bills.splice(x.e.p.bills.indexOf(x.e.b),1);
+    if(x.k==='drop') return; const n=mkSeriesBill(t,x.m.d);
+    if(x.k==='move'){ const b=x.e.b; b.day=n.day; if(n.weekday!=null)b.weekday=n.weekday; if(n.forYear)b.forYear=n.forYear; stampHistory(b,'moved back on schedule'); x.m.p.bills.push(b); } else x.m.p.bills.push(n);
+    sortBills(x.m.p);
+  });
+  delete t.offOk; persist(); render();
+}
+function leaveSeries(id){ const t=S.templates.find(function(x){return x.id===id;}); if(t){ t.offOk=seriesDiff(t).sig; persist(); render(); } }
+function offScheduleHtml(){
+  const L=offSchedule(); if(!L.length) return '';
+  const say=function(t,x){ return x.k==='move'?'One '+fmtD(x.e.b.amount)+' copy is in '+fmtPeriodRange(x.e.p)+', but belongs in '+fmtPeriodRange(x.m.p)+'.':x.k==='drop'?'There\'s an extra '+fmtD(x.e.b.amount)+' copy in '+fmtPeriodRange(x.e.p)+'.':'The '+fmtDs(isoLocal(x.m.d))+' one is missing.'; };
+  return '<div class="ms-need"><b>'+L.length+' bill'+(L.length===1?' is':'s are')+' off schedule</b>'+L.map(function(o){ const q='\''+esc(o.t.id)+'\''; return '<div class="off-row"><div><span>'+esc(o.t.name)+'</span>'+o.d.steps.map(function(x){return '<small>'+esc(say(o.t,x))+'</small>';}).join('')+'</div><div class="ms-nb"><button class="btn" onclick="leaveSeries('+q+')">Leave it</button><button class="btn primary" onclick="fixSeries('+q+')">'+(o.d.steps.every(function(x){return x.k==='add';})?'Add it':o.d.steps[0].k==='drop'?'Remove extra':'Move it')+'</button></div></div>'; }).join('')+'</div>';
+}
 // "$100 on Jan 1, then $250 from Jan 15" — which upcoming copy differs, and when the usual amount starts
 function driftText(t,nx){
   const on=function(p){ const d=t.day==null?null:seriesDates({recurrence:'recurring',day:t.day},p.startDate,p.endDate)[0]; return d?fmtDs(isoLocal(d)):fmtDs(p.startDate); };
@@ -2440,6 +2471,7 @@ function renderMaster(){
   el.innerHTML='<div class="ms-top"><div class="fc-title">Repeating bills</div><button class="btn primary" onclick="editTemplate(-1)">＋ Add bill</button></div>'+
     '<div class="fc-card ms-sum"><div><b>'+fmtD(Y/12)+'</b><span>a month on average</span></div><div><b>'+fmtD(Y)+'</b><span>a year</span></div><div><b>'+live.length+'</b><span>bills</span></div></div>'+
     '<div class="fc-note ms-n">If a bill is on this list, it keeps coming until you stop it or give it an end. If it isn\'t, it won\'t come back. Tap one to change it.</div>'+
+    offScheduleHtml()+
     (un?(function(){const sure=untaggedGroups().filter(function(g){return g.guess!=='other';}).length;return '<div class="ms-need"><b>'+un+' bill'+(un===1?' needs':'s need')+' a tag</b><small>Heath has a suggestion for '+(sure===un?'each':sure)+'. Dashed tags below aren\'t approved yet: ✓ approves, ✕ means no type. This count includes one-time bills.</small><div class="ms-nb">'+(sure?'<button class="btn primary" onclick="confirmAllTypes()">✓ Approve '+(sure===un?'all ':'')+sure+'</button>':'')+'<button class="btn" onclick="MS.review=true;renderMaster();window.scrollTo(0,0)">Review one by one</button></div></div>';})():'')+
     '<div class="seg" role="group" style="margin-top:14px;">'+[['when','By schedule'],['type','By type']].map(function(o){return '<button class="seg-b'+(MS.by===o[0]?' on':'')+'" aria-pressed="'+(MS.by===o[0])+'" onclick="MS.by=\''+o[0]+'\';renderMaster()">'+o[1]+'</button>';}).join('')+'</div>'+
     group('Not in any pay period',off,'These are on your list, but no upcoming pay period has them. Stop them, or tap and save a new schedule to put them back.','off')+
@@ -5258,7 +5290,7 @@ dcPersist=function(){_origDcPersist();syncQueuePush();};
 window.addEventListener('beforeunload',function(){if(SYNC.debounce){clearTimeout(SYNC.debounce);syncPushNow();}});
 
 // ═══ SELF-UPDATE CHECK ═══
-var HEATH_BUILD="2026-12-22-AUDITFIX";
+var HEATH_BUILD="2026-12-22-ONTRACK";
 function checkForUpdate(manual){
   try{
     fetch(location.pathname+'?u='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(txt){
