@@ -65,7 +65,14 @@ body{background:var(--bg);color:var(--text);font-family:var(--mono);font-size:15
 .sch-row select option{color:var(--text);background:var(--surface);}
 .sch-note{font-size:12px;color:var(--text-dim);margin:6px 2px 0;}
 .bill-kind{font-size:10.5px;color:var(--text-dim);}
-.bill-kind.yearly{color:var(--blue);}
+.tgs{display:flex;flex-wrap:wrap;gap:4px;align-items:center;}
+.tg{display:inline-block;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px;line-height:1.35;font-weight:500;padding:1px 7px;border-radius:9px;border:1px solid var(--border2);color:var(--text-mid);}
+.tg.ty{border-color:hsl(var(--h) 55% 50% / .55);background:hsl(var(--h) 65% 50% / .16);}
+.tg.sug{border-style:dashed;background:transparent;}
+.tg.trip{border-color:var(--blue);color:var(--blue);} .tg.who::before{content:'● ';font-size:7px;vertical-align:1px;color:var(--green);}
+.bill-row>.tgs{justify-content:flex-end;max-width:46%;}
+.ms-row .tgs{margin-top:5px;}
+@media(max-width:699px){.bill-row:has(>.tgs){flex-wrap:wrap;row-gap:4px;} .bill-row>.tgs{order:9;flex:0 0 100%;max-width:none;justify-content:flex-start;padding-left:66px;}}
 .fc-title{font-size:22px;font-weight:700;margin-bottom:10px;}
 .fc-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:14px;}
 .fc-card.warn{border-color:var(--amber-dim);}
@@ -2192,8 +2199,18 @@ function tagInner(id){
   const ty=BILL_TYPES.map(function(t){return [t[0],t[1]];}); if(!m.type) ty.unshift(['','Pick for me']);
   return '<div class="sch-rows">'+row('Type'+(m.guess&&m.type?' <small class="sg">suggested</small>':''),'type',ty)+
     row('Trip or event','trip',[['','None']].concat(tagTrips().map(function(x){return [x,x];}),[['+','New…']]))+
-    row('For','who',[['','Anyone']].concat(tagPeople().map(function(x){return [x,x];}),[['+','Add someone…']]))+'</div>';
+    row('Spent on','who',[['','No one specific']].concat(tagPeople().map(function(x){return [x,x];}),[['+','Add someone…']]))+'</div>';
 }
+// ── Tag chips ── one look everywhere: how often · type · trip/event · spent on. Dashed = suggested, not confirmed yet.
+const TYPE_HUE={credit:265,home:28,utilities:48,car:205,fuel:16,grocery:130,food:36,shopping:315,subs:285,vacation:190,holiday:0,gifts:335,family:220,pets:95,medical:350,fun:300,other:210};
+function chip(txt,cls,hue,title){ return '<span class="tg '+(cls||'')+'"'+(hue==null||hue===''?'':' style="--h:'+hue+'"')+(title?' title="'+esc(title)+'"':'')+'>'+esc(txt)+'</span>'; }
+function oftenLabel(kind,o){ return kind==='yearly'?'Yearly':kind==='once'?'One time':o&&o.recurrence==='weekly'?'Weekly':(!o||o.day==null)?'Every paycheck':'Monthly'; }
+function billChips(b,skip){
+  const t=billTpl(b), ty=savedTag(b,'type'), g=billType(b), trip=savedTag(b,'trip'), who=savedTag(b,'who');
+  return (skip==='often'?'':chip(oftenLabel(billKind(b),t||b)))+(t&&t.end?chip('Ends '+endLabel(t.end)):'')+
+    (skip==='type'?'':chip(typeLabel(g),'ty'+(ty?'':' sug'),TYPE_HUE[g],ty?'':'Suggested type'))+(trip?chip(trip,'trip'):'')+(who?chip(who,'who','','Spent on '+who):'');
+}
+function incomeChips(kind,o,tag,guess,end){ return chip(oftenLabel(kind,o))+(end?chip('Ends '+endLabel(end)):'')+chip(incTagLabel(tag||guess),'ty'+(tag?'':' sug'),150,tag?'':'Suggested tag'); }
 function writeTags(o,m){ ['type','trip','who'].forEach(function(f){ if(m[f]) o[f]=m[f]; else delete o[f]; }); }
 function setBillTags(b,m){ // a series is tagged as a whole
   const t=billTpl(b); if(t) writeTags(t,m);
@@ -2311,7 +2328,7 @@ function renderViews(){
   }
   const gs=L.filter(function(x){return x.guess;}).length, mo=yr?12:parseInt(VW.when);
   el.innerHTML='<div class="vw-pre">'+VIEW_PRESETS.map(function(p){return '<button class="vw-chip'+(VW.k===p.k?' on':'')+'" aria-pressed="'+(VW.k===p.k)+'" onclick="viewPreset(\''+p.k+'\')">'+p.l+'</button>';}).join('')+'</div>'+
-    '<div class="sch-rows">'+row('Type','type',typeOpts,tcur)+row('Trip or event','trip',[['','Any']].concat(tagTrips().map(function(x){return [x,x];})),VW.trip)+row('For','who',[['','Anyone']].concat(tagPeople().map(function(x){return [x,x];})),VW.who)+row('How often','kind',[['','Any'],['repeats','Repeats'],['yearly','Yearly'],['once','One time']],VW.kind)+row('When','when',whenOpts,VW.when)+'</div>'+
+    '<div class="sch-rows">'+row('Type','type',typeOpts,tcur)+row('Trip or event','trip',[['','Any']].concat(tagTrips().map(function(x){return [x,x];})),VW.trip)+row('Spent on','who',[['','Any']].concat(tagPeople().map(function(x){return [x,x];})),VW.who)+row('How often','kind',[['','Any'],['repeats','Repeats'],['yearly','Yearly'],['once','One time']],VW.kind)+row('When','when',whenOpts,VW.when)+'</div>'+
     '<div class="fc-card vw-tot"><span>'+esc(title)+'<small>'+(yr?'All of '+VW.when+', paid and unpaid':'Still to pay, next '+VW.when+' months')+'</small></span><b>'+fmtD(tot)+'<small>'+(VW.by==='bill'?fmtD(tot/mo)+' a month':L.length+(L.length===1?' bill':' bills'))+'</small></b></div>'+
     (gs?'<div class="fc-note ms-n">'+gs+' of these '+(gs===1?'uses a suggested type':'use suggested types')+'. <a href="#" onclick="event.preventDefault();MS.review=true;setTab(\'master\');window.scrollTo(0,0)">Review tags</a></div>':'')+
     '<div class="seg" role="group">'+[['month','By month'],['bill','By bill']].map(function(o){return '<button class="seg-b'+(VW.by===o[0]?' on':'')+'" aria-pressed="'+(VW.by===o[0])+'" onclick="VW.by=\''+o[0]+'\';renderViews()">'+o[1]+'</button>';}).join('')+'</div>'+body;
@@ -2358,9 +2375,9 @@ function renderMaster(){
   const row=function(x){
     const t=x.t, bits=[];
     if(isY(x)) bits.push((t.month!=null?MONTHS_LONG[t.month].slice(0,3)+' ':'')+(t.day||1)); else if(isW(x)) bits.push(WEEKDAY_NAMES[t.weekday||0]); else if(t.day!=null) bits.push(ordinal(t.day));
-    if(byType&&isP(x)) bits.push('Every paycheck'); if(byType&&isY(x)) bits.push('Yearly'); if(t.trip) bits.push(t.trip); if(t.who) bits.push('for '+t.who); if(t.autopay) bits.push('Autopay'); if(t.payMethod) bits.push('via '+t.payMethod); if(t.end) bits.push('ends '+endLabel(t.end));
+    if(t.autopay) bits.push('Autopay'); if(t.payMethod) bits.push('via '+t.payMethod);
     const drift=x.next&&!isY(x)&&Math.round(x.next.b.amount)!==Math.round(t.amount||0)?'Next one is '+fmtD(x.next.b.amount)+' ('+fmtDs(x.next.p.startDate)+' period)':'';
-    return '<button class="ms-row" onclick="editTemplate('+x.i+')"><span class="nm">'+billTypeIcon(Object.assign({templateId:t.id},t))+esc(t.name)+(bits.length?'<small>'+esc(bits.join(' · '))+'</small>':'')+(drift?'<small class="warn">'+drift+'</small>':'')+'</span><span class="v">'+fmtD(t.amount||0)+(isY(x)?'':'<small>'+fmtD(tplPerYear(t))+' a year</small>')+'</span><span class="ch" aria-hidden="true">›</span></button>';
+    return '<button class="ms-row" onclick="editTemplate('+x.i+')"><span class="nm">'+billTypeIcon(Object.assign({templateId:t.id},t))+esc(t.name)+(bits.length?'<small>'+esc(bits.join(' · '))+'</small>':'')+(drift?'<small class="warn">'+drift+'</small>':'')+'<span class="tgs">'+billChips(Object.assign({templateId:t.id},t),byType?'type':'often')+'</span></span><span class="v">'+fmtD(t.amount||0)+(isY(x)?'':'<small>'+fmtD(tplPerYear(t))+' a year</small>')+'</span><span class="ch" aria-hidden="true">›</span></button>';
   };
   const group=function(title,list,note,cls){ if(!list.length)return ''; return '<section class="ms-group"><div class="ms-h"><span>'+title+'</span><span>'+(cls==='off'?list.length:fmtD(yr(list)/12)+' a month')+'</span></div>'+(note?'<div class="fc-note ms-n">'+note+'</div>':'')+'<div class="ms-list'+(cls?' '+cls:'')+'">'+list.map(row).join('')+'</div></section>'; };
   const Y=yr(live), un=untaggedGroups().length;
@@ -2671,14 +2688,15 @@ function renderPeriodBody(p,periodIdx,startBal) {
       const hoursCtl = inc.type==='hourly' && !clr
         ? '<span style="font-size:11px;color:var(--text-dim);margin-left:8px;">'+(e.hours!=null&&e.hours>0?e.hours+'h':'')+'</span>'
         : '';
-      html+='<div class="bill-row"><div class="status-btn'+(clr?' cleared':'')+'" onclick="toggleEntryCleared(\''+p.id+'\','+ei+')" title="'+(clr?'Already received — click to unmark':'Mark as received / already in balance')+'">'+(clr?'✓':'·')+'</div><div class="bill-day"></div><div class="bill-name" style="'+(clr?'text-decoration:line-through;opacity:.45;':'')+'">'+INCOME_ICON+esc(inc.name)+tierBadge+hoursCtl+'</div><div class="bill-amt in" style="'+(clr?'opacity:.35;':'')+'">'+(clr?'—':'+'+fmtD(res.value))+'</div><div class="bill-acts">'+ACT_EYE_PH+'<button class="act-btn" onclick="editIncomeEntry(\''+p.id+'\','+ei+')">✏️</button>'+ACT_DEL_PH+'</div></div>';
+      html+='<div class="bill-row"><div class="status-btn'+(clr?' cleared':'')+'" onclick="toggleEntryCleared(\''+p.id+'\','+ei+')" title="'+(clr?'Already received — click to unmark':'Mark as received / already in balance')+'">'+(clr?'✓':'·')+'</div><div class="bill-day"></div><div class="bill-name" style="'+(clr?'text-decoration:line-through;opacity:.45;':'')+'">'+INCOME_ICON+esc(inc.name)+tierBadge+hoursCtl+'</div><div class="tgs">'+incomeChips('repeats',null,inc.itag,guessIncTag(inc.name,true))+'</div><div class="bill-amt in" style="'+(clr?'opacity:.35;':'')+'">'+(clr?'—':'+'+fmtD(res.value))+'</div><div class="bill-acts">'+ACT_EYE_PH+'<button class="act-btn" onclick="editIncomeEntry(\''+p.id+'\','+ei+')">✏️</button>'+ACT_DEL_PH+'</div></div>';
     });
   } else {
     html+='<div class="bill-row"><div class="status-btn'+(pcCleared?' cleared':'')+'" onclick="toggleIncome(\''+p.id+'\')" title="'+(pcCleared?'Already received — click to unmark':'Mark as received / already in balance')+'">'+(pcCleared?'✓':'·')+'</div><div class="bill-day"></div><div class="bill-name" style="'+(pcCleared?'text-decoration:line-through;opacity:.45;':'')+'">'+INCOME_ICON+esc(p.incomeName||'Paycheck')+'</div><div class="bill-amt in" style="'+(pcCleared?'opacity:.35;':'')+'">'+( pcCleared?'—':'+'+fmtD(p.income))+'</div><div class="bill-acts">'+ACT_EYE_PH+'<button class="act-btn" onclick="editPaycheck(\''+p.id+'\')">✏️</button>'+ACT_DEL_PH+'</div></div>';
   }
+  const incSer=(p.additionalIncome||[]).some(function(a){return a.seriesId;})?incomeSeriesDefs():[];
   (p.additionalIncome||[]).forEach(function(a,ai){
     const aCl=a.status==='cleared';
-    html+='<div class="bill-row"><div class="status-btn'+(aCl?' cleared':'')+'" onclick="toggleAddlIncome(\''+p.id+'\','+ai+')" title="'+(aCl?'Already received — click to unmark':'Mark as received / already in balance')+'">'+(aCl?'✓':'·')+'</div><div class="bill-day">'+(a.recurrence==='recurring'&&a.day?a.day:'')+'</div><div class="bill-name" style="'+(aCl?'text-decoration:line-through;opacity:.45;':'')+'">'+INCOME_ICON+esc(a.name)+(a.recurrence==='recurring'?' <span title="Repeats" style="font-size:11px;">🔁</span>':'')+'</div><div class="bill-amt in" style="'+(aCl?'opacity:.35;':'')+'">'+( aCl?'—':'+'+fmtD(a.amount))+'</div><div class="bill-acts">'+ACT_EYE_PH+'<button class="act-btn" onclick="editAddl(\''+p.id+'\','+ai+')">✏️</button><button class="act-btn del" onclick="delAddl(\''+p.id+'\','+ai+')">🗑️</button></div></div>';
+    html+='<div class="bill-row"><div class="status-btn'+(aCl?' cleared':'')+'" onclick="toggleAddlIncome(\''+p.id+'\','+ai+')" title="'+(aCl?'Already received — click to unmark':'Mark as received / already in balance')+'">'+(aCl?'✓':'·')+'</div><div class="bill-day">'+(a.recurrence==='recurring'&&a.day?a.day:'')+'</div><div class="bill-name" style="'+(aCl?'text-decoration:line-through;opacity:.45;':'')+'">'+INCOME_ICON+esc(a.name)+'</div><div class="tgs">'+(function(){const d=a.seriesId?incSer.find(function(x){return x.id===a.seriesId;}):null;return incomeChips(a.seriesId?(isYearlyRec(a.recurrence)?'yearly':'repeats'):'once',d||a,a.itag||(d&&d.itag),guessIncTag(a.name,false),d&&d.end);})()+'</div><div class="bill-amt in" style="'+(aCl?'opacity:.35;':'')+'">'+( aCl?'—':'+'+fmtD(a.amount))+'</div><div class="bill-acts">'+ACT_EYE_PH+'<button class="act-btn" onclick="editAddl(\''+p.id+'\','+ai+')">✏️</button><button class="act-btn del" onclick="delAddl(\''+p.id+'\','+ai+')">🗑️</button></div></div>';
   });
   var showAddlForm = S.ui_addAddl === p.id;
   var addlFormHtml='';
@@ -2781,10 +2799,10 @@ function renderPeriodBody(p,periodIdx,startBal) {
         (b.status==='upcoming'?'·':b.status==='pending'?'P':'✓')+'</button>'+
       '<div class="bill-day">'+(b.day||'~')+'</div>'+
       '<div class="bill-name'+(isCl?' struck':'')+'">'+billTypeIcon(b)+(b.url?'<a class="bill-link" href="'+esc(b.url)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="'+esc(b.url)+'">'+esc(b.name)+' <span style="font-size:11px;">↗</span></a>':esc(b.name))+(b.autopay?'<span style="font-size:11px;color:var(--amber);" title="On Autopay — automatically marked Pending"> ⚡AP</span>':'')+(isRing?'<span style="font-size:11px;color:var(--text-dim);"> 💍</span>':'')+(isCC?'<span style="font-size:11px;color:var(--blue);"> CC</span>':'')+
-      (function(){var k=billKind(b),t=billTpl(b),x=k==='yearly'?'Yearly':k==='once'?'One time':'';if(t&&t.end)x+=(x?' · ':'')+'ends '+endLabel(t.end);var tp=savedTag(b,'trip');if(tp)x+=(x?' · ':'')+tp;return x?'<div class="bill-kind '+k+'">'+esc(x)+'</div>':'';})()+
       (xmasOffset(b)?'<div class="bill-kind">'+fmtD(b.amount)+' budget, '+fmtD(xmasOffset(b))+' in dated gifts</div>':'')+
       (b.payMethod?'<div class="pay-via" title="Payment method">via '+esc(b.payMethod)+'</div>':'')+
       ((b.spent||0)>0&&b.tag!=='quickspend-food'?'<div style="font-size:10.5px;color:'+((b.spent||0)>(b.amount||0)?'var(--red)':'var(--green)')+';">'+fmtD(b.spent)+' spent'+((b.spent||0)>(b.amount||0)?' — over by '+fmtD((b.spent||0)-(b.amount||0)):' · '+fmtD(Math.max(0,(b.amount||0)-(b.spent||0)))+' left')+'</div>':'')+'</div>'+
+      '<div class="tgs">'+billChips(b)+'</div>'+
       '<div class="bill-amt '+(isCl?'dim':isVac?'vac':'out')+'">'+'<button class="ver-chk'+(b.verified?'':' off')+'" title="'+(b.verified?'Amount verified — tap to unverify':'Tap to mark this amount verified')+'" onclick="event.stopPropagation();toggleVerified(\''+p.id+'\',\''+b.id+'\')">✓</button>'+(isCl?'—':'-'+fmtD(billEffAmt(b)))+'</div>'+
       '<div class="bill-acts" style="position:relative;">'+(function(){var _le=(b._history&&b._history.length)?b._history[b._history.length-1]:null;var _ht=_le?(esc(_le.who)+' \u00b7 '+fmtHistoryTime(_le.when)+' \u00b7 '+_le.action):'No changes tracked';return '<span class="act-btn" title="'+_ht+'" style="font-size:11px;cursor:help;opacity:.35;" onclick="event.stopPropagation();toggleHistoryTip(this)">\uD83D\uDC41</span>';}())+'<button class="act-btn" onclick="editBillRow(\''+p.id+'\',\''+b.id+'\')">✏️</button><button class="act-btn del" onclick="delBill(\''+p.id+'\',\''+b.id+'\')">🗑️</button></div></div>';
   }
@@ -5163,7 +5181,7 @@ dcPersist=function(){_origDcPersist();syncQueuePush();};
 window.addEventListener('beforeunload',function(){if(SYNC.debounce){clearTimeout(SYNC.debounce);syncPushNow();}});
 
 // ═══ SELF-UPDATE CHECK ═══
-var HEATH_BUILD="2026-12-22-TAGS";
+var HEATH_BUILD="2026-12-22-CHIPS";
 function checkForUpdate(manual){
   try{
     fetch(location.pathname+'?u='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(txt){
