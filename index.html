@@ -338,6 +338,12 @@ body:is(.theme-paper,.theme-daylight,.theme-mint) .btn.primary:hover{background:
 body:is(.theme-paper,.theme-daylight,.theme-mint) .btn.danger{background:var(--red-dim);border-color:var(--red);}
 body:is(.theme-paper,.theme-daylight,.theme-mint) .period.active .period-hdr{background:var(--green-dim);}
 body.theme-mint { --bg:#eef7f0; --surface:#ffffff; --surface2:#dfeee3; --border:#c4ddca; --border2:#a3c9ac; --green:#059669; --green-dim:#ccf1e2; --red:#dc2626; --red-dim:#fde2e2; --amber:#a16207; --amber-dim:#fdf1c7; --blue:#0d9488; --blue-dim:#cbf3ee; --text:#122419; --text-mid:#3d5c47; --text-dim:#6f8f79; }
+#edit-line{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;width:100%;min-height:36px;margin-top:8px;padding:4px 2px 0;border:0;background:transparent;color:var(--text-mid);font:inherit;font-size:12.5px;text-align:left;cursor:pointer;}
+#edit-line b{color:var(--text);font-weight:600;} .le-m{color:var(--text-dim);} .le-w{color:var(--amber);}
+.le-s{color:var(--text-dim);white-space:nowrap;} .le-s.synced{color:var(--green);} .le-s.connecting,.le-s.offline{color:var(--amber);} .le-s.error{color:var(--red);}
+html.wide #edit-line{margin:-8px 0 6px;padding:4px 10px 12px;font-size:13px;line-height:1.45;flex-direction:column;align-items:flex-start;border-bottom:1px solid var(--border);} html.wide #edit-line:hover{color:var(--text);}
+.le-now{font-size:14px;line-height:1.55;color:var(--text-mid);margin-bottom:16px;} .le-now b{color:var(--text);}
+.le-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;font-size:14px;} .le-row+.le-row{border-top:1px solid var(--border);} .le-row small{display:block;font-size:13px;color:var(--text-mid);} .le-row .btn{min-width:36px;min-height:36px;}
 /* ═══ DESKTOP LAYOUT (build 2026-12-23-DESKTOP) ═══ html.wide is set by applyLayout(): window wide enough, or chosen with the toggle */
 #side{display:none;} #layout-btn{display:none;} html.roomy #layout-btn{display:inline-block;}
 html.wide{--side-w:212px;--text-dim:#98a598;}
@@ -417,6 +423,7 @@ html.wide .modal h2{font-size:18px;} html.wide .m-lbl{font-size:12.5px;letter-sp
       <button class="btn" onclick="openManage()" title="Settings">⚙</button>
     </div>
   </div>
+  <button id="edit-line" onclick="openEditLog()" title="See who changed Heath"></button>
   <div id="timeline-strip-wrap"></div>
 </div>
 
@@ -1776,9 +1783,9 @@ function heathUndo() {
   if(_undoStack.length<2){alert('Nothing to undo.');return;}
   var paidWas=cardPaidTotals(S.periods);_undoStack.pop();var prev=_undoStack[_undoStack.length-1];var d=JSON.parse(prev);
   S.balance=d.balance;S.templates=d.templates||[];keepOpenPeriods(function(){S.periods=d.periods||[];});
-  S.subtitle=d.subtitle||'';S.settings=d.settings||S.settings;S.incomes=d.incomes||[];S.piggies=d.piggies||[];S.xmas=d.xmas||S.xmas;
+  S.subtitle=d.subtitle||'';keepLog(function(){S.settings=d.settings||S.settings;});S.incomes=d.incomes||[];S.piggies=d.piggies||[];S.xmas=d.xmas||S.xmas;
   var paidNow=cardPaidTotals(S.periods);DC.cards.forEach(function(c){var d=(paidWas[c.id]||0)-(paidNow[c.id]||0);if(d)c.balance=r2((c.balance||0)+d);});
-  localStorage.setItem(STORAGE_KEY,prev);dcPersist();render();
+  dcPersist();_undoStack[_undoStack.length-1]=_snap();localStorage.setItem(STORAGE_KEY,_snap());render();
 }
 function dcPersist() { localStorage.setItem(DC_KEY,JSON.stringify({cards:DC.cards,strategy:DC.strategy,extra:DC.extra})); }
 
@@ -2260,7 +2267,7 @@ function billTypeIcon(b){
 // People: names already in the ledger ("X Income", "X's birthday", who edited what) until the list is edited by hand
 function tagPeople(){
   if(S.settings&&S.settings.people&&S.settings.people.length) return S.settings.people;
-  const seen={}, add=function(n){ n=(n||'').trim(); if(n.length<3||/^(additional|other|extra|second|new|the|family|side|mom|dad)$/i.test(n)) return; n=n[0].toUpperCase()+n.slice(1).toLowerCase(); seen[n]=1; };
+  const seen={}, add=function(n){ n=(n||'').trim(); if(n.length<3||/^(moneybot|someone|additional|other|extra|second|new|the|family|side|mom|dad)$/i.test(n)) return; n=n[0].toUpperCase()+n.slice(1).toLowerCase(); seen[n]=1; };
   S.periods.forEach(function(p){
     p.bills.forEach(function(b){ (b._history||[]).forEach(function(h){ if(h.who&&/^[A-Za-z]+$/.test(h.who)) add(h.who); }); const m=/^([A-Za-z]+)(?:['’]s)? (?:birthday|bday|b-day)\b/i.exec(b.name||''); if(m) add(m[1]); });
     (p.additionalIncome||[]).forEach(function(a){ const m=/^([A-Za-z]+)(?:['’]s)? (?:income|paycheck|check|fees|salary)\b/i.exec(a.name||''); if(m) add(m[1]); });
@@ -2440,6 +2447,64 @@ function renderViews(){
     '<div class="seg" role="group">'+[['month','By month'],['bill','By bill']].map(function(o){return '<button class="seg-b'+(VW.by===o[0]?' on':'')+'" aria-pressed="'+(VW.by===o[0])+'" onclick="VW.by=\''+o[0]+'\';renderViews()">'+o[1]+'</button>';}).join('')+'</div>'+body+'</div>';
 }
 
+// ═══ LAST EDIT + MONEYBOT LOG (build 2026-12-24-LASTEDIT) ═══
+// Lives in S.settings (lastEdit, botUpdates, botUpdateCounter) so it rides the normal whole-ledger sync and older builds carry it along.
+// This device's name is localStorage heath_username. Only real changes are stamped — folding a section or opening a card isn't an edit.
+const BOT='MoneyBot', LOG_KEYS=['lastEdit','botUpdates','botUpdateCounter'];
+function deviceWho(){ try{ return (localStorage.getItem('heath_username')||'').trim(); }catch(e){ return ''; } }
+function isBot(){ return deviceWho().toLowerCase()===BOT.toLowerCase(); }
+function ledgerPrint(){ const skip={open:1,collapsed:1,balHist:1,lastEdit:1,botUpdates:1,botUpdateCounter:1}; return JSON.stringify([S.balance,S.templates,S.periods,DC.cards,S.subtitle,S.settings,S.incomes,S.piggies,S.xmas],function(k,v){ return skip[k]||v===null?undefined:v; }); }
+var _print=null;
+function stampEdit(){ // called just before every save
+  if(!SYNC||SYNC.applying||_print===null) return; const p=ledgerPrint(); if(p===_print) return; _print=p;
+  if(!S.settings)S.settings={}; S.settings.lastEdit={by:isBot()?BOT:(deviceWho()||'Someone'),at:new Date().toISOString()};
+}
+function keepLog(fn){ const o={}; LOG_KEYS.forEach(function(k){o[k]=(S.settings||{})[k];}); fn(); if(!S.settings)S.settings={}; LOG_KEYS.forEach(function(k){ if(o[k]!==undefined) S.settings[k]=o[k]; else delete S.settings[k]; }); }
+function editorNames(){ // people who edit: names on past edits, plus anyone with ongoing income
+  const s={}, add=function(n){ n=(n||'').trim(); if(/^[A-Za-z][A-Za-z' -]{1,20}$/.test(n)&&n.toLowerCase()!==BOT.toLowerCase()&&n!=='Someone') s[n[0].toUpperCase()+n.slice(1)]=1; };
+  S.periods.forEach(function(p){p.bills.forEach(function(b){(b._history||[]).forEach(function(h){add(h.who);});});});
+  (S.incomes||[]).forEach(function(i){ if((i.itag||'').slice(0,2)==='p:') add(i.itag.slice(2)); });
+  incomeSeriesDefs().forEach(function(d){ if(d.end) return; const g=d.itag||guessIncTag(d.name,false); if(g.slice(0,2)==='p:') add(g.slice(2)); });
+  if(!isBot()) add(deviceWho()); return Object.keys(s).sort().concat([BOT]);
+}
+function stampTime(iso){ const d=new Date(iso); return isNaN(d)?'':(d.getMonth()+1)+'/'+d.getDate()+', '+d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}); }
+function syncText(){ return {synced:'Synced ✓',connecting:'Saving…',offline:'Offline, will sync later',error:'Sync problem',off:'Sync is off'}[SYNC.status]||'Sync is off'; }
+function nextBotCode(){ const n=((S.settings.botUpdates||[]).reduce(function(m,u){return Math.max(m,parseInt(String(u.code).replace(/\D/g,''))||0);},Number(S.settings.botUpdateCounter)||0))+1; return {n:n,code:'MBOT'+String(n).padStart(2,'0')}; }
+function renderEditLine(){
+  const el=document.getElementById('edit-line'); if(!el||typeof SYNC==='undefined'||!SYNC) return; const e=(S.settings||{}).lastEdit, last=((S.settings||{}).botUpdates||[])[0];
+  const st='<span class="le-s '+SYNC.status+'">'+syncText()+'</span>';
+  let t=e?'<span class="le-t">Last edit: <b>'+esc(e.by)+'</b> · '+stampTime(e.at)+(e.code?' · <b>'+esc(e.code)+'</b>':e.by===BOT?' · not logged yet':'')+'</span>':'<span class="le-t">No edits recorded yet</span>';
+  if(last&&!(e&&e.code===last.code)) t+='<span class="le-m">'+esc(last.code)+' '+stampTime(last.at)+'</span>';
+  if(!deviceWho()) t+='<span class="le-w">Set who\'s using this device</span>';
+  el.innerHTML=st+t; const m=document.getElementById('le-live'); if(m){ m.textContent=syncText(); m.className='le-s '+SYNC.status; }
+}
+function setDeviceWho(n){
+  if(n==='+'){ n=(prompt('Name for this device:')||'').trim(); if(!n) return; }
+  try{ localStorage.setItem('heath_username',n); }catch(e){} renderEditLine(); openEditLog();
+}
+function openEditLog(note){
+  S.ui_manage=false; const e=(S.settings||{}).lastEdit, L=((S.settings||{}).botUpdates||[]), me=deviceWho(), names=editorNames(), nx=nextBotCode();
+  document.getElementById('modal-root').innerHTML='<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal sm" id="le-modal" role="dialog" aria-labelledby="le-h"><h2 id="le-h">Who changed Heath</h2>'+
+    '<div class="le-now">'+(e?'<b>'+esc(e.by)+'</b> · '+stampTime(e.at)+(e.code?' · <b>'+esc(e.code)+'</b>':'')+(e.summary?'<div>'+esc(e.summary)+'</div>':''):'No edits recorded yet.')+'<div><span id="le-live" class="le-s '+SYNC.status+'">'+syncText()+'</span>'+(note?' · '+esc(note):'')+'</div></div>'+
+    (isBot()?'<span class="m-lbl">Log this update as '+nx.code+'</span><input class="m-input" id="le-sum" maxlength="200" autocomplete="off" placeholder="What changed, in one line" onkeydown="if(event.key===\'Enter\')saveBotStamp()"><button class="btn primary" id="le-save" style="width:100%;min-height:42px;margin-bottom:16px;" onclick="saveBotStamp()">Save '+nx.code+'</button>':'')+
+    '<span class="m-lbl">Who\'s using this device?</span><div class="seg" role="group" style="flex-wrap:wrap;">'+names.map(function(n){const on=n.toLowerCase()===me.toLowerCase();return '<button class="seg-b'+(on?' on':'')+'" aria-pressed="'+on+'" data-n="'+esc(n)+'" onclick="setDeviceWho(this.dataset.n)">'+esc(n)+'</button>';}).join('')+'<button class="seg-b" onclick="setDeviceWho(\'+\')">Other…</button></div>'+
+    '<span class="m-lbl" style="margin-top:14px;">Recent MoneyBot updates</span>'+(L.length?'<div class="ms-list">'+L.map(function(u,i){return '<div class="le-row"><div><b>'+esc(u.code)+'</b> · '+stampTime(u.at)+'<small>'+esc(u.summary)+'</small></div><button class="btn sm" aria-label="Delete '+esc(u.code)+'" onclick="delBotStamp('+i+')">✕</button></div>';}).join('')+'</div>':'<div class="fc-note">None yet. They\'ll show here after MoneyBot logs its first change.</div>')+
+    '<div class="m-actions"><button class="btn" onclick="closeModal()">Close</button></div></div></div>';
+}
+function saveBotStamp(){
+  const el=document.getElementById('le-sum'), t=(el.value||'').trim(); if(!t){ fieldErr('le-sum','Say what changed.'); return; } if(!isBot()) return;
+  const nx=nextBotCode(), at=new Date().toISOString(); if(!S.settings)S.settings={};
+  S.settings.botUpdates=[{code:nx.code,at:at,summary:t}].concat(S.settings.botUpdates||[]).slice(0,25); S.settings.botUpdateCounter=nx.n;
+  _print=ledgerPrint(); S.settings.lastEdit={by:BOT,at:at,code:nx.code,summary:t};
+  if(_undoStack.length) _undoStack[_undoStack.length-1]=_snap(); // logging isn't something Undo should step through
+  persist(); renderEditLine(); openEditLog(nx.code+' saved');
+}
+function delBotStamp(i){
+  const L=S.settings.botUpdates||[], u=L[i]; if(!u||!confirm('Delete '+u.code+' from the log? This doesn\'t undo what it changed.')) return;
+  S.settings.botUpdates=L.filter(function(x){return x!==u;}); const e=S.settings.lastEdit; if(e&&e.code===u.code){ delete e.code; delete e.summary; }
+  if(_undoStack.length) _undoStack[_undoStack.length-1]=_snap(); persist(); renderEditLine(); openEditLog();
+}
+
 // ═══ LAYOUT (build 2026-12-23-DESKTOP) ═══ auto by window width; the toggle's choice is kept on this device only
 const LAYOUT_AUTO=1100, LAYOUT_MIN=900;
 var WIDE=false, WSEL=null; // WSEL: pay period shown on the right; null = the current one
@@ -2450,6 +2515,7 @@ function applyLayout(){
   const b=document.getElementById('layout-btn'); if(b){ b.textContent=on?'One column':'Spread out'; b.title=on?'Use the narrow layout':'Use the whole screen'; }
   const title=document.querySelector('.app-title'), side=document.getElementById('side'), hd=document.querySelector('.hdr-top>div');
   if(on&&title.parentNode!==side) side.insertBefore(title,side.firstChild); if(!on&&title.parentNode===side) hd.insertBefore(title,hd.firstChild);
+  const ln=document.getElementById('edit-line'), tl=document.getElementById('timeline-strip-wrap'); if(on&&ln.parentNode!==side) side.insertBefore(ln,title.nextSibling); if(!on&&ln.parentNode===side) tl.parentNode.insertBefore(ln,tl);
   renderSide(); return was!==on;
 }
 function relayout(){ if(applyLayout()){ render(); setTab(DC.tab); window.dispatchEvent(new Event('resize')); } }
@@ -2696,6 +2762,7 @@ function oppBannerHtml(p){
     '<div style="font-size:11px;color:var(--text-dim);">Keeps every period at or above $'+OPP_FLOOR+' · '+esc(oppLimitLabel(o))+'. Add it as a bill below and this updates.</div></div>';
 }
 function renderHeader() {
+  renderEditLine();
   clearStatPortal();
   const projEnd=activeEndBal();
   // Period Δ = whole-period plan: ALL income minus ALL bills for the active period,
@@ -5221,7 +5288,7 @@ function importData(){
         if(d.dc)DC.cards=d.dc;
         if(d.xmas)S.xmas=d.xmas;
         if(d.incomes&&d.incomes.length)S.incomes=d.incomes;
-        if(d.settings)S.settings=Object.assign({},S.settings,d.settings);
+        if(d.settings)keepLog(function(){S.settings=Object.assign({},S.settings,d.settings);});
         persist();dcPersist();render();
         alert('Import complete.');
       }catch(e){alert('Import failed: '+e.message);}
@@ -5249,12 +5316,15 @@ function syncLoadSettings(){
   try{SYNC.localStamp=parseInt(localStorage.getItem('heath_sync_stamp'))||0;}catch(e){}
 }
 function syncSetStatus(s,msg){
-  SYNC.status=s;
+  if(s==='synced'&&(SYNC.pending||SYNC.debounce)) s='connecting'; // only say Synced once the cloud has confirmed every save
+  if(s==='connecting'&&SYNC.online===false) s='offline';
+  SYNC.status=s; renderEditLine();
   var el=document.getElementById('sync-dot');if(!el)return;
   var map={
     off:['var(--text-dim)','Sync off — click to set up'],
     connecting:['var(--amber)','Syncing…'],
     synced:['var(--green)','Synced ✓'],
+    offline:['var(--amber)','Offline — changes are saved on this device and will sync when you reconnect'],
     error:['var(--red)','Sync problem: '+(msg||'check settings / connection')]
   };
   var m=map[s]||map.off;
@@ -5291,7 +5361,9 @@ function syncApplyRemote(v){
     localStorage.setItem('heath_sync_stamp',String(SYNC.localStamp));
     localStorage.setItem(STORAGE_KEY,JSON.stringify({balance:S.balance,templates:S.templates,periods:S.periods,subtitle:S.subtitle||'',settings:S.settings,incomes:S.incomes,piggies:S.piggies,xmas:S.xmas||null}));
     localStorage.setItem(DC_KEY,JSON.stringify({cards:DC.cards,strategy:DC.strategy,extra:DC.extra}));
+    _print=ledgerPrint();
     render();
+    if(document.getElementById('le-modal')&&!((document.getElementById('le-sum')||{}).value)) openEditLog();
   }finally{SYNC.applying=false;}
 }
 function syncPushNow(){
@@ -5299,14 +5371,15 @@ function syncPushNow(){
   SYNC.localStamp=Date.now();
   localStorage.setItem('heath_sync_stamp',String(SYNC.localStamp));
   var payload=JSON.parse(JSON.stringify({updatedAt:SYNC.localStamp,clientId:SYNC.clientId,balance:S.balance,templates:S.templates,periods:S.periods,dc:DC.cards,subtitle:S.subtitle||'',settings:S.settings,incomes:S.incomes,piggies:S.piggies,xmas:S.xmas||null}));
-  SYNC.ref.set(payload).then(function(){syncSetStatus('synced');}).catch(function(e){syncSetStatus('error',e.message);});
+  SYNC.debounce=null; SYNC.pending=(SYNC.pending||0)+1; syncSetStatus('connecting');
+  SYNC.ref.set(payload).then(function(){SYNC.pending--;syncSetStatus('synced');}).catch(function(e){SYNC.pending--;syncSetStatus('error',e.message);});
 }
 function syncQueuePush(){
   if(!SYNC.ref||SYNC.applying)return;
-  syncSetStatus('connecting');
   clearTimeout(SYNC.debounce);
   var wait=(SYNC.resumeHold&&Date.now()-SYNC.resumeHold<4000)?(4000-(Date.now()-SYNC.resumeHold)+300):700;
   SYNC.debounce=setTimeout(syncPushNow,wait);
+  syncSetStatus('connecting');
 }
 document.addEventListener('visibilitychange',function(){
   if(!document.hidden){SYNC.resumeHold=Date.now();}
@@ -5318,9 +5391,10 @@ function syncInit(){
     if(!firebase.apps.length)firebase.initializeApp(SYNC.cfg);
     if(SYNC.ref)SYNC.ref.off();
     SYNC.ref=firebase.database().ref('ledgers/'+SYNC.code);
+    if(!SYNC.watching){ SYNC.watching=true; firebase.database().ref('.info/connected').on('value',function(c){ if(c.val())SYNC.everOn=true; else if(!SYNC.everOn){ setTimeout(function(){ if(!SYNC.everOn){SYNC.online=false; if(SYNC.status==='connecting')syncSetStatus('connecting');} },6000); return; } SYNC.online=!!c.val(); if(SYNC.status==='off'||SYNC.status==='error')return; syncSetStatus(SYNC.online?(SYNC.loaded?'synced':'connecting'):'offline'); }); }
     syncSetStatus('connecting');
     SYNC.ref.on('value',function(snap){
-      var v=snap.val();
+      var v=snap.val(); SYNC.loaded=true;
       if(v===null){syncPushNow();return;} // cloud empty — seed it with this device's data
       SYNC.resumeHold=null; // fresh snapshot received — safe to push
       if(v.clientId===SYNC.clientId&&(v.updatedAt||0)<=SYNC.localStamp){syncSetStatus('synced');return;} // echo of our own write
@@ -5410,13 +5484,13 @@ function syncDisconnect(){
 }
 // Hook sync into every save
 var _origPersist=persist, _origDcPersist=dcPersist;
-persist=function(){_origPersist();syncQueuePush();};
-dcPersist=function(){_origDcPersist();syncQueuePush();};
+persist=function(){stampEdit();_origPersist();syncQueuePush();renderEditLine();};
+dcPersist=function(){stampEdit();_origDcPersist();syncQueuePush();renderEditLine();};
 // Push any pending changes before the tab closes
 window.addEventListener('beforeunload',function(){if(SYNC.debounce){clearTimeout(SYNC.debounce);syncPushNow();}});
 
 // ═══ SELF-UPDATE CHECK ═══
-var HEATH_BUILD="2026-12-23-KEEPTYPE";
+var HEATH_BUILD="2026-12-24-LASTEDIT";
 function checkForUpdate(manual){
   try{
     fetch(location.pathname+'?u='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(txt){
@@ -5443,6 +5517,7 @@ document.addEventListener('visibilitychange',function(){if(!document.hidden)chec
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('sw.js');}catch(e){}}
 // Boot sync
 syncLoadSettings();
+_print=ledgerPrint(); renderEditLine();
 syncInit();
 </script>
 </body>
